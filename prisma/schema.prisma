@@ -1,0 +1,221 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================
+// Business Owner (our client) - the tenant of the platform
+// ============================================================
+model Owner {
+  id             String   @id @default(cuid())
+  email          String   @unique
+  passwordHash   String
+  name           String
+  businessName   String
+  timezone       String   @default("UTC")
+  whatsappNumber String? // owner's WhatsApp number for monthly data delivery
+  notifyEmail    String? // owner's email for monthly data delivery
+  plan           String   @default("STANDARD") // STANDARD (3 cards) | PRO (4th card unlocked)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  form       PaymentForm?
+  cards      SubscriptionCard[]
+  members    Member[]
+  payments   Payment[]
+  schedules  Schedule[]
+  recordings Recording[]
+  runs       AutomationRun[]
+  reports    MonthlyReport[]
+}
+
+// ============================================================
+// FR-1: Payment form auto-created from the owner's payment
+// provider API key, with a shareable link (/f/{slug})
+// ============================================================
+model PaymentForm {
+  id         String   @id @default(cuid())
+  ownerId    String   @unique
+  owner      Owner    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  slug       String   @unique
+  provider   String   @default("simulation")
+  apiKeyEnc  String // AES-256-GCM encrypted at rest
+  apiKeyHint String // last 4 characters, safe to display
+  published  Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+// ============================================================
+// FR-2: Subscription cards (up to 3 standard, 4th after the
+// owner pays the additional fixed amount -> plan PRO)
+// ============================================================
+model SubscriptionCard {
+  id          String   @id @default(cuid())
+  ownerId     String
+  owner       Owner    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  amount      Float
+  currency    String   @default("USD")
+  active      Boolean  @default(true)
+  position    Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members  Member[]
+  payments Payment[]
+}
+
+// ============================================================
+// Members (the owner's customers), with payment status used
+// by FR-4 payment category automation
+// ============================================================
+model Member {
+  id          String    @id @default(cuid())
+  ownerId     String
+  owner       Owner     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  cardId      String?
+  card        SubscriptionCard? @relation(fields: [cardId], references: [id], onDelete: SetNull)
+  name        String
+  email       String
+  phone       String
+  status      String    @default("PENDING") // PENDING | CONFIRMED | CANCELLED
+  createdAt   DateTime  @default(now())
+  cancelledAt DateTime?
+  updatedAt   DateTime  @updatedAt
+
+  payments Payment[]
+  runs     AutomationRun[]
+
+  @@index([ownerId, status])
+}
+
+// ============================================================
+// Payments collected through the payment flow
+// ============================================================
+model Payment {
+  id        String    @id @default(cuid())
+  ownerId   String
+  owner     Owner     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  memberId  String
+  member    Member    @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  cardId    String?
+  card      SubscriptionCard? @relation(fields: [cardId], references: [id], onDelete: SetNull)
+  amount    Float
+  currency  String    @default("USD")
+  status    String    @default("PENDING") // PENDING | SUCCEEDED | FAILED
+  ref       String    @unique // checkout reference used in the shareable payment link
+  createdAt DateTime  @default(now())
+  paidAt    DateTime?
+
+  @@index([ownerId, status])
+  @@index([ownerId, createdAt])
+}
+
+// ============================================================
+// FR-5: Owner's recorded voice for automated calls
+// ============================================================
+model Recording {
+  id        String   @id @default(cuid())
+  ownerId   String
+  owner     Owner    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name      String
+  mimeType  String
+  sizeBytes Int
+  filePath  String // stored under uploads/recordings (gitignored; object storage in production)
+  createdAt DateTime @default(now())
+
+  schedules Schedule[]
+}
+
+// ============================================================
+// FR-3: Schedules - type DATE (one-shot), TIME (daily at a
+// fixed time) or CATEGORY (payment status driven, FR-4)
+// ============================================================
+model Schedule {
+  id              String    @id @default(cuid())
+  ownerId         String
+  owner           Owner     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name            String
+  type            String // DATE | TIME | CATEGORY
+  channel         String    @default("MESSAGE") // MESSAGE | CALL
+  dateAt          DateTime? // DATE: specific date + time (UTC instant)
+  timeOfDay       String? // TIME: "HH:MM" daily, in the owner's timezone
+  category        String? // CATEGORY: PENDING | CONFIRMED | CANCELLED
+  messageTemplate String? // MESSAGE channel; supports {{name}} {{amount}} {{currency}} {{link}} {{business}}
+  recordingId     String?
+  recording       Recording? @relation(fields: [recordingId], references: [id], onDelete: SetNull)
+  active          Boolean   @default(true)
+  lastRunAt       DateTime?
+  nextRunAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  runs AutomationRun[]
+
+  @@index([ownerId, type, active])
+}
+
+// ============================================================
+// Automation runs - work items with run history (OpenHands /
+// dsh-superagent pattern): every dispatched message or call is
+// recorded, failures are visible and retryable
+// ============================================================
+model AutomationRun {
+  id           String    @id @default(cuid())
+  ownerId      String
+  owner        Owner     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  scheduleId   String?
+  schedule     Schedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  memberId     String?
+  member       Member?   @relation(fields: [memberId], references: [id], onDelete: SetNull)
+  channel      String // MESSAGE | CALL | EMAIL
+  kind         String // SCHEDULED_BROADCAST | PENDING_REMINDER | CONFIRMATION | CANCELLATION | APPRECIATION | MONTHLY_REPORT
+  status       String    @default("QUEUED") // QUEUED | SENT | COMPLETED | FAILED
+  content      String? // message text or call summary
+  detail       String? // provider detail, call timeline or error
+  scheduledFor DateTime  @default(now())
+  sentAt       DateTime?
+  createdAt    DateTime  @default(now())
+
+  @@index([ownerId, status])
+  @@index([status, scheduledFor])
+}
+
+// ============================================================
+// FR-6: Monthly reports - compiled payments + member details,
+// downloadable and auto-delivered to WhatsApp + email
+// ============================================================
+model MonthlyReport {
+  id             String   @id @default(cuid())
+  ownerId        String
+  owner          Owner    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  month          String // "YYYY-MM"
+  totalsJson     String // summary statistics as JSON
+  csvData        String // full CSV export
+  whatsappStatus String   @default("PENDING") // PENDING | SENT | FAILED
+  emailStatus    String   @default("PENDING")
+  generatedAt    DateTime @default(now())
+
+  @@unique([ownerId, month])
+}
+
+// ============================================================
+// Audit log (Doable / Clara pattern): privileged actions are
+// recorded with actor, action, target and metadata
+// ============================================================
+model AuditLog {
+  id        String   @id @default(cuid())
+  ownerId   String?
+  action    String
+  target    String?
+  meta      String?
+  createdAt DateTime @default(now())
+
+  @@index([ownerId, createdAt])
+}

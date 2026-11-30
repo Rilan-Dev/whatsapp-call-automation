@@ -2,14 +2,13 @@
 
 **Version 1** — Scheduled messaging, calling and payment-linked automation for membership and subscription businesses.
 
-> Business Requirements Document status: **Draft for review** (20 November 2026, prepared by Abu Thagir).
-> Full BRD: [`docs/BRD.md`](docs/BRD.md) · Reference analysis: [`REFERENCES.md`](REFERENCES.md)
+> BRD status: **Draft for review** (20 November 2026, prepared by Abu Thagir) — full document in [`docs/BRD.md`](docs/BRD.md) / [`docs/BRD_WhatsApp_Call_Automation_System.docx`](docs/BRD_WhatsApp_Call_Automation_System.docx) · Reference analysis: [`REFERENCES.md`](REFERENCES.md)
+
+**V1 is implemented and tested** in this repository: all six functional requirement groups (FR-1 … FR-6) run end-to-end on swappable simulation providers, with the provider interfaces ready for production integrations (Meta WhatsApp Cloud API, telephony, real payment providers) once BRD open items 2 and 3 are decided.
 
 ## What this system does
 
 The platform automates WhatsApp messages and phone calls to a business owner's customers at fixed scheduled times. A business owner (our client) who runs a membership or subscription-based business can use the system to message his customers and to call them with his own recorded voice. It works as a **separate platform**: it collects his customers' data through a payment flow, so the owner does not need to build his own payment form.
-
-### System summary
 
 - Sends WhatsApp messages automatically at a scheduled date and time.
 - Places phone calls automatically at the scheduled time, plays the owner's recorded voice, and ends the call automatically.
@@ -18,35 +17,94 @@ The platform automates WhatsApp messages and phone calls to a business owner's c
 - Sends automated messages based on each member's payment status: pending, confirmed or cancelled.
 - Lets the owner download monthly data, and sends that data automatically to his WhatsApp and email.
 
-## Features (Version 1 scope)
+## Implemented features (Version 1)
 
-| ID | Requirement area | Short description | Tracking issue |
+| ID | Requirement area | What shipped | Tracking issue |
 | --- | --- | --- | --- |
-| FR-1 | Payment form and link | Auto-create the form and link from the owner's payment provider API key | [#1](https://github.com/Rilan-Dev/whatsapp-call-automation/issues/1) |
-| FR-2 | Subscription cards | Up to 3 cards; 4th card for an additional fixed amount | [#2](https://github.com/Rilan-Dev/whatsapp-call-automation/issues/2) |
-| FR-3 | Scheduling | Schedule messages and calls by date, time or payment category | [#3](https://github.com/Rilan-Dev/whatsapp-call-automation/issues/3) |
-| FR-4 | Payment category automation | Automated messages for pending, confirmed and cancelled | [#4](https://github.com/Rilan-Dev/whatsapp-call-automation/issues/4) |
-| FR-5 | Automated phone calls | Call at the scheduled time, play recorded voice, cut call automatically | [#5](https://github.com/Rilan-Dev/whatsapp-call-automation/issues/5) |
-| FR-6 | Monthly data | Monthly download; auto-send to WhatsApp and email | [#6](https://github.com/Rilan-Dev/whatsapp-call-automation/issues/6) |
-| — | Open items | 7 decisions to confirm before development | [#7](https://github.com/Rilan-Dev/whatsapp-call-automation/issues/7) |
+| FR-1 | Payment form and link | Paste the payment provider API key → form auto-created with a shareable `/f/{slug}` link; key verified, encrypted (AES-256-GCM) and scoped to the owner | [#1](https://github.com/Rilan-Dev/whatsapp-call-automation/issues/1) |
+| FR-2 | Subscription cards | Card CRUD; 3 cards standard; 4th card fail-closed behind the fixed-amount unlock (plan `STANDARD` → `PRO`); max 4 hard limit | [#2](https://github.com/Rilan-Dev/whatsapp-call-automation/issues/2) |
+| FR-3 | Scheduling | Type-first schedule creation: **Date** (one-shot), **Time** (daily at a fixed time in the owner's timezone), **Payment category** (pending/confirmed/cancelled); message or call channel | [#3](https://github.com/Rilan-Dev/whatsapp-call-automation/issues/3) |
+| FR-4 | Payment category automation | Pending → reminder with the payment link (or the owner's custom message); Confirmed → confirmation; Cancelled → cancellation confirmation + appreciation/thank-you; one reminder per payment; every send is a recorded work item | [#4](https://github.com/Rilan-Dev/whatsapp-call-automation/issues/4) |
+| FR-5 | Automated phone calls | Recording upload (audio, 20 MB cap); at the scheduled time the system calls the member, plays the owner's recorded voice and cuts the call automatically; call timeline recorded per run | [#5](https://github.com/Rilan-Dev/whatsapp-call-automation/issues/5) |
+| FR-6 | Monthly data | Month-end auto-compilation (and manual compile); CSV download; auto-delivery to the owner's WhatsApp and email with delivery status; DLQ-style retryable runs | [#6](https://github.com/Rilan-Dev/whatsapp-call-automation/issues/6) |
+| — | Open items | 7 decisions to confirm before production providers are wired in | [#7](https://github.com/Rilan-Dev/whatsapp-call-automation/issues/7) |
 
-## End-to-end journey for one business owner
+**V1 provider note:** WhatsApp messaging, calls, payment verification and email run on **simulation providers** so the complete BRD flow is testable end-to-end today. Each is a plugin behind a stable interface (`src/lib/providers/`) — production integrations drop in without core changes.
 
-1. The owner pastes his payment provider API key, and the system creates the payment form and link.
-2. The owner creates up to 3 subscription cards (a 4th for an additional fixed amount).
-3. The owner shares the link. Members open the form, choose a card and pay, and the platform stores their data.
-4. The owner creates schedules by date, time or payment category, for WhatsApp messages and phone calls.
-5. The system sends messages and calls automatically, including pending, confirmed and cancelled messages.
-6. Every month, the owner downloads his data, and it is also sent to his WhatsApp and email.
+## Tech stack
 
-## Stakeholders
+- **Next.js 16** (App Router) + **TypeScript** + **Tailwind CSS 4** + **shadcn/ui**
+- **Prisma ORM** with **SQLite** (dev; Postgres for production — swap `DATABASE_URL` + provider)
+- Session auth: signed HTTP-only cookies (HMAC-SHA256) + scrypt password hashing, zero external auth deps
+- Secrets at rest: AES-256-GCM (`APP_ENCRYPTION_KEY`)
+- Automation engine: tick-based scheduler + event handlers, work-item run history (`src/lib/scheduler/engine.ts`)
 
-| Stakeholder | Role in the system |
+## Getting started
+
+```bash
+# 1. Install
+bun install            # or npm install
+
+# 2. Configure
+cp .env.example .env   # then edit values (see table below)
+
+# 3. Create the database schema
+bun run db:push
+
+# 4. Run
+bun run dev            # http://localhost:3000
+```
+
+### Environment variables
+
+| Variable | Purpose |
 | --- | --- |
-| Platform owner | Owns and operates the automation platform; sets platform pricing, including the fixed extra amount for a 4th subscription card. |
-| Business owner (our client) | Uses the platform: pastes the payment API key, creates subscription cards, uploads recorded voice, creates schedules and receives monthly data. |
-| Members (the owner's customers) | Open the payment form link, choose a subscription card, make payments, and receive automated WhatsApp messages and phone calls. |
-| Payment provider | Third-party service whose API key the owner provides; processes the members' payments. |
+| `DATABASE_URL` | SQLite path, e.g. `file:./db/custom.db` |
+| `AUTH_SECRET` | Session signing secret (32+ random chars) |
+| `APP_ENCRYPTION_KEY` | Encrypts payment provider API keys at rest (32+ random chars) |
+| `CRON_SECRET` | Required by external cron callers of `GET /api/cron/tick` |
+| `PLATFORM_FOURTH_CARD_PRICE` | Fixed amount (USD) to unlock the 4th subscription card |
+| `APP_URL` | Optional absolute origin used in message links (defaults to request origin) |
+
+### The automation tick
+
+`POST /api/cron/tick` (dashboard polls it every 20 s while open; external cron sends `x-cron-secret`) fans out due schedules, queues pending reminders, dispatches queued messages/calls through providers, and auto-compiles monthly reports when a month rolls over.
+
+## Testing
+
+```bash
+bun test tests/engine.test.ts          # 19 unit tests: timezone math, templates, crypto, CSV
+python3 scripts/e2e_test.py            # 40 end-to-end checks against a running dev server (FR-1..FR-6)
+bun run lint                           # ESLint (Next.js rules)
+bunx tsc --noEmit                      # TypeScript
+```
+
+The e2e suite covers the full BRD journey: signup → API key → form → 3 cards + paid 4th unlock → member submit → abandon → pending reminder → pay → confirmation → cancel → cancellation + appreciation → date/time/category schedules → recording upload → automated call with auto-hang-up → monthly report + CSV + WhatsApp/email delivery → auth checks.
+
+## Repository structure
+
+```
+├── docs/                     # BRD (Markdown + original Word + figures)
+├── prisma/schema.prisma      # Owner, PaymentForm, SubscriptionCard, Member, Payment,
+│                             # Recording, Schedule, AutomationRun, MonthlyReport, AuditLog
+├── scripts/e2e_test.py       # End-to-end API test
+├── src/
+│   ├── app/
+│   │   ├── page.tsx          # Landing page
+│   │   ├── login/ signup/    # Owner auth
+│   │   ├── dashboard/        # Overview, form, cards, schedules, members,
+│   │   │                     # recordings, runs (attention panel), reports, settings
+│   │   ├── f/[slug]/         # Public payment form + simulated checkout (shareable link)
+│   │   └── api/              # Auth, form, cards, schedules, recordings, members,
+│   │                         # runs, reports, settings, stats, cron/tick, public/*
+│   ├── components/           # shadcn/ui + dashboard components (sidebar, auto-tick)
+│   └── lib/
+│       ├── auth.ts crypto.ts # Sessions, AES-256-GCM, scrypt
+│       ├── providers/        # Plugin interfaces + simulation providers
+│       │                     # (whatsapp, telephony, payment, email)
+│       └── scheduler/        # Engine (work items, tick, events), timezone math, templates
+└── tests/engine.test.ts      # Unit tests
+```
 
 ## Reference projects
 
@@ -68,28 +126,18 @@ How work is organized in this repository, and where each practice comes from:
 | Practice | Source reference |
 | --- | --- |
 | Requirements tracked as one epic issue per FR area (FR-1 … FR-6) with sub-requirement checklists | dsh-superagent's work-item model + OpenHands issue decomposition automations |
-| Open decisions listed explicitly before development starts (BRD Section 9 / issue #7) | dsh-superagent `002-authorization.md` — act only within explicit rules; never assume undecided parameters |
+| Open decisions listed explicitly before production integration (BRD Section 9 / issue #7) | dsh-superagent `002-authorization.md` — act only within explicit rules; never assume undecided parameters |
+| Every message/call is a work item with run history; failures visible and retryable (attention panel) | dsh-superagent work items + OpenHands automation run history |
+| Everything-is-a-plugin: WhatsApp provider, call provider, payment provider, email channel | deepseek-harness plugin architecture (`dsh-plugin` topic) |
+| Provider credentials supplied per-tenant, encrypted at rest, never shared | Doable BYOK (53+ providers) + opencode provider config model |
+| Plan-gated feature unlock (4th subscription card) fails closed when payment can't be verified | Clara-AI-Platform `PLAN_GUARD_FAIL_MODE=closed` |
+| Audit logging of privileged actions (key saves, cancels, reports, unlocks) | Doable audit log + Clara Q&A audit trail (PII redaction noted for production) |
+| Monthly data delivery as a scheduled job with delivery status per channel | OpenHands automation server (schedule + event dispatch, run history) |
+| Clear ownership boundaries — which module owns which behavior | OpenHands repository-boundaries table |
 | Numbered, ordered documentation that builds on itself | dsh-superagent's `docs/000-philosophy.md` … `008-cookbook.md` |
-| Repository-first continuity: state, next action, authorization and verification recoverable from the repo itself | Clara-AI-Platform's APCP governance (`docs/project-control/NAVIGATION.md` → `CHAT_CONTINUITY.md` → `NEXT_ACTION.md` → ledgers) and agent roles (DEV-01/Forge, FIX-01/Sentinel, OPS-01/Shipwright, WORK-01/Rover) |
-| Clear ownership boundaries — which package owns which behavior | OpenHands repository-boundaries table (Canvas / SDK / TS client / automation) |
-| Everything-is-a-plugin: WhatsApp provider, call provider, payment provider, export channel are plugins, not hardcoded services | deepseek-harness plugin architecture (`dsh-plugin` topic) |
-| Provider credentials supplied per-tenant via their own API keys, stored scoped and encrypted | Doable BYOK (53+ providers) + opencode provider config model |
-| Plan-gated feature unlock (4th subscription card) must fail closed when the plan cannot be verified | Clara-AI-Platform `PLAN_GUARD_FAIL_MODE=closed` |
-| Monthly data delivery as a scheduled automation with run history | OpenHands automation server (schedule + event dispatch, run history) |
+| Repository-first continuity (state recoverable from the repo itself) | Clara-AI-Platform's APCP governance (`NAVIGATION.md` → `CHAT_CONTINUITY.md` → `NEXT_ACTION.md` → ledgers) |
 
-## Repository structure
-
-```
-.
-├── README.md            # This file — project overview and references
-├── REFERENCES.md        # Deep analysis of the 6 reference repositories
-├── docs/
-│   ├── BRD.md           # Business Requirements Document (Markdown, Mermaid figures)
-│   └── BRD_WhatsApp_Call_Automation_System.docx   # Original Word BRD (optional manual upload)
-└── issues/              # (tracked in the GitHub issue tracker, one epic per FR area)
-```
-
-## Items to confirm before development
+## Items to confirm before production integration
 
 1. The exact additional fixed amount for the 4th subscription card.
 2. Which payment providers are supported by the API key feature.
@@ -99,10 +147,14 @@ How work is organized in this repository, and where each practice comes from:
 6. Customer permission (opt-in) requirements for WhatsApp messages and phone calls.
 7. How the platform detects that a member has cancelled his membership.
 
-Details and decision options: [issue #7](https://github.com/Rilan-Dev/whatsapp-call-automation/issues/7) and [BRD Section 9](docs/BRD.md#9-items-to-confirm).
+Details and decision options: [issue #7](https://github.com/Rilan-Dev/whatsapp-call-automation/issues/7) and [BRD Section 9](docs/BRD.md#9-items-to-confirm). V1 ships pragmatic defaults for each (documented in the issue) so the flow is testable today.
 
 ## Status
 
 - BRD: Draft for review (Version 1)
-- Development: not started — requirements tracking and reference analysis only
-- Next step: resolve the 7 open items in issue #7, then produce the technical architecture proposal
+- **Implementation: V1 complete** — all FRs implemented, 19 unit tests + 40 e2e checks green, browser-verified
+- Next step: decide open item #7 (production providers), then implement real WhatsApp Cloud API / telephony / payment plugins behind the existing provider interfaces
+
+## License
+
+Proprietary — for internal use.
