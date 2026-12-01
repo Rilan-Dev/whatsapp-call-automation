@@ -15,8 +15,6 @@ db/
 uploads/
 
 # environment
-.env
-.env.local
 .env*.local
 
 # logs
@@ -33,3 +31,4 @@ coverage/
 
 # vercel
 .vercel
+config.bat

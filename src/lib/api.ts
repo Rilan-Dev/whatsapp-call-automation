@@ -1,25 +1,29 @@
 import { NextResponse } from "next/server"
 import { Unauthorized } from "@/lib/auth"
 
+// All API responses are owner-scoped and must never be cached by the browser
+// (GETs like /api/recordings can otherwise be served stale after data changes).
+const NO_STORE = { "Cache-Control": "no-store" }
+
 export function json(data: unknown, status = 200): NextResponse {
-  return NextResponse.json(data, { status })
+  return NextResponse.json(data, { status, headers: NO_STORE })
 }
 
 export function badRequest(message: string): NextResponse {
-  return NextResponse.json({ error: message }, { status: 400 })
+  return NextResponse.json({ error: message }, { status: 400, headers: NO_STORE })
 }
 
 export function unauthorized(): NextResponse {
-  return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+  return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: NO_STORE })
 }
 
 export function notFound(message = "Not found"): NextResponse {
-  return NextResponse.json({ error: message }, { status: 404 })
+  return NextResponse.json({ error: message }, { status: 404, headers: NO_STORE })
 }
 
 export function serverError(err: unknown): NextResponse {
   console.error("[api]", err)
-  return NextResponse.json({ error: "Internal server error" }, { status: 500 })
+  return NextResponse.json({ error: "Internal server error" }, { status: 500, headers: NO_STORE })
 }
 
 /** Wrap an API handler with uniform auth + error handling. */
