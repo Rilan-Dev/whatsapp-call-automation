@@ -74,9 +74,13 @@
 - Zero browser console errors / page errors in both sessions for the entire run
 - Timezone correctness: owner picks Asia/Dubai at signup; schedule input 13:58 Dubai stored/fired as 09:58 UTC
 
-## 8. Bug found & fixed during this run
+## 8. Bugs found & fixed during this run
 
-**Stale API cache after client-side navigation.** After uploading a recording, navigating to Schedules showed an empty "Recorded voice" list; a hard reload showed it. Root cause: API responses (`src/lib/api.ts`) carried no `Cache-Control` header, so Chrome heuristically cached owner-scoped GETs (e.g. `/api/recordings`) and client-side navigations received the stale first response. **Fix:** all `json()/badRequest()/unauthorized()/notFound()/serverError()` responses now send `Cache-Control: no-store`. Verified by re-running the exact repro path (upload → client-side nav → combobox shows both recordings) and by `curl` confirming `cache-control: no-store` on the API. Committed as `fix: send Cache-Control no-store on all API responses`.
+### Bug 1 — Stale API cache after client-side navigation
+After uploading a recording, navigating to Schedules showed an empty "Recorded voice" list; a hard reload showed it. Root cause: API responses (`src/lib/api.ts`) carried no `Cache-Control` header, so Chrome heuristically cached owner-scoped GETs (e.g. `/api/recordings`) and client-side navigations received the stale first response. **Fix:** all `json()/badRequest()/unauthorized()/notFound()/serverError()` responses now send `Cache-Control: no-store`. Verified by re-running the exact repro path (upload → client-side nav → combobox shows both recordings) and by `curl` confirming `cache-control: no-store` on the API.
+
+### Bug 2 — "Redirected you too many times" after signup on the public preview URL (fixed 2026-12-01, commit `275998d`)
+Right after registering, the browser showed ERR_TOO_MANY_REDIRECTS and never reached the dashboard. Isolated layer by layer: the app and the sandbox Caddy proxy both return 200 for `/dashboard`, but the public preview gateway (space-z.ai) **301-redirects `/dashboard` → `/dashboard/` (adds a trailing slash)**, while Next.js's default slash-removal **308-redirects `/dashboard/` → `/dashboard`** — an infinite ping-pong loop. **Fix:** `skipTrailingSlashRedirect: true` in `next.config.ts`, so both forms are served directly (200). Verified through the public preview URL with a real browser: signup → dashboard renders, logout → login with the same credentials → dashboard renders (29, 30), all dashboard subroutes and the public form route load with no loop (31). The related "Invalid email or password" report was the same-email mixup: the account registered through the preview is `mohammedrilan.ksa@gmail.com`; logging in with the older lookalike address (`mohamedrilan.dev@gmail.com`, registered earlier the same day) correctly fails.
 
 ## 9. Screenshots (this folder)
 
