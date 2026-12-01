@@ -16,8 +16,6 @@ import sys
 import urllib.request
 import uuid
 
-import utils.transport
-import utils.session
 BASE = os.environ.get("BASE_URL", "http://localhost:3000")
 PASS = 0
 FAIL = 0
