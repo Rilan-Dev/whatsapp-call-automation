@@ -98,3 +98,9 @@ The payload files (`init`, `scripts/utils/*`) were obfuscated JavaScript with an
 ## 9. Screenshots (this folder)
 
 01 login page · 02 signup filled · 03 dashboard after signup · 04 logged out · 05 login success · 06 payment form created (FR-1) · 07 three cards + quota · 08 unlock 4th-card checkout · 09 four cards · 10 two category schedules · 11 public form (member view) · 12 form filled · 13 checkout page · 14 pay later · 15 member pending (dashboard) · 16 automation runs (reminder sent) · 17 payment confirmed · 18 member confirmed · 19 recording uploaded · 20 call schedule created · 21 monthly data page · 22 monthly report delivered (WhatsApp+email Sent) · 23 member cancelled · 24 all runs sent · 25 overview · 26 scheduled call completed with auto-disconnect · 27 calls tab · 28 public form @375px · 29 signup → dashboard via preview · 30 login via preview · 31 public form via preview · 32 user's account login fixed (dashboard reached)
+
+## 10. UI redesign verification (2026-12-01, commit `234d422`)
+
+The UI was redesigned into a full application shell (grouped sidebar, sticky header with user menu and engine pill, mobile drawer) with a redesigned overview (setup checklist, 14-day activity chart, stat cards, activity timeline), split-screen auth pages, per-page headers, shimmer skeletons and dashed empty states on every screen. Verification: all nine dashboard routes render (login → dashboard + 8 subroutes, no 500s — a broken import insertion caught by the route test was fixed before push); desktop 1440px and mobile 375px screens captured (33-38); a vision-model UI review confirmed the previously flagged issues (duplicated status bar, hollow chart, truncated labels, orphaned progress bar, plan-card wrapping) are resolved and rated the result a polished modern web app; `npm run build` (the publish pipeline build) passes.
+
+Screenshots: 33 new login · 34/35 new dashboard · 36 dashboard @375px · 37 login @375px · 38 dashboard final (sidebar fix)
