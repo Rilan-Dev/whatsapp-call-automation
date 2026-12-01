@@ -8,6 +8,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { useToast } from "@/hooks/use-toast"
+import { PageHeader } from "@/components/dashboard/page-header"
+import { Skeleton } from "@/components/ui/skeleton"
 
 interface OwnerSettings {
   name: string
@@ -67,16 +69,20 @@ export default function SettingsPage() {
     }
   }
 
-  if (!form) return <p className="text-sm text-muted-foreground">Loading settings...</p>
+  if (!form)
+    return (
+      <div className="space-y-6">
+        <Skeleton className="skeleton-shimmer h-8 w-56" />
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Skeleton className="skeleton-shimmer h-72" />
+          <Skeleton className="skeleton-shimmer h-72" />
+        </div>
+      </div>
+    )
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Settings</h1>
-        <p className="text-muted-foreground mt-1">
-          Your business profile, delivery destinations and schedule timezone.
-        </p>
-      </div>
+      <PageHeader title="Settings" description="Your business profile, delivery destinations and schedule timezone." />
 
       <form onSubmit={save} className="grid gap-6 lg:grid-cols-2">
         <Card>

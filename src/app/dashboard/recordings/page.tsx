@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useToast } from "@/hooks/use-toast"
+import { PageHeader } from "@/components/dashboard/page-header"
+import { Skeleton } from "@/components/ui/skeleton"
 
 interface RecordingItem {
   id: string
@@ -81,13 +83,7 @@ export default function RecordingsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Recordings</h1>
-        <p className="text-muted-foreground mt-1">
-          Your recorded voice for automated calls. At the scheduled time the system calls the member,
-          plays this recording and cuts the call automatically.
-        </p>
-      </div>
+      <PageHeader title="Recordings" description="Your recorded voice for automated calls. At the scheduled time the system calls the member, plays this recording and cuts the call automatically." />
 
       <Card>
         <CardHeader>
@@ -121,15 +117,22 @@ export default function RecordingsPage() {
       </Card>
 
       {loading ? (
-        <p className="text-sm text-muted-foreground">Loading recordings...</p>
+        <div className="space-y-3">
+          <Skeleton className="skeleton-shimmer h-14" />
+          <Skeleton className="skeleton-shimmer h-14" />
+        </div>
       ) : recordings.length === 0 ? (
         <Card>
-          <CardContent className="py-12 text-center">
-            <Mic className="mx-auto h-10 w-10 text-muted-foreground mb-3" aria-hidden />
+          <CardContent>
+          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed py-12 text-center">
+            <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+              <Mic className="h-5 w-5 text-muted-foreground" aria-hidden />
+            </span>
             <p className="font-medium">No recordings yet</p>
             <p className="text-sm text-muted-foreground mt-1">
               Upload your recorded voice to use it in call schedules.
             </p>
+          </div>
           </CardContent>
         </Card>
       ) : (

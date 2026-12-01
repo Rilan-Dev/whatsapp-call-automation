@@ -6,6 +6,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { useToast } from "@/hooks/use-toast"
+import { PageHeader } from "@/components/dashboard/page-header"
+import { Skeleton } from "@/components/ui/skeleton"
 
 interface ReportItem {
   id: string
@@ -74,14 +76,8 @@ export default function ReportsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Monthly Data</h1>
-          <p className="text-muted-foreground mt-1">
-            Your payments and member details, compiled every month. Download the CSV any time - the
-            same data is also delivered automatically to your WhatsApp and email.
-          </p>
-        </div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <PageHeader title="Monthly Data" description="Your payments and member details, compiled every month. Download the CSV any time - the same data is also delivered automatically to your WhatsApp and email." />
         <Button onClick={generate} disabled={generating} size="sm">
           <RefreshCw className={generating ? "mr-2 h-4 w-4 animate-spin" : "mr-2 h-4 w-4"} aria-hidden />
           {generating ? "Compiling..." : "Compile last month now"}
@@ -89,11 +85,17 @@ export default function ReportsPage() {
       </div>
 
       {loading ? (
-        <p className="text-sm text-muted-foreground">Loading reports...</p>
+        <div className="space-y-3">
+          <Skeleton className="skeleton-shimmer h-14" />
+          <Skeleton className="skeleton-shimmer h-14" />
+        </div>
       ) : reports.length === 0 ? (
         <Card>
-          <CardContent className="py-12 text-center">
-            <FileDown className="mx-auto h-10 w-10 text-muted-foreground mb-3" aria-hidden />
+          <CardContent>
+          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed py-12 text-center">
+            <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+              <FileDown className="h-5 w-5 text-muted-foreground" aria-hidden />
+            </span>
             <p className="font-medium">No monthly reports yet</p>
             <p className="text-sm text-muted-foreground mt-1 mb-4">
               Reports are compiled automatically when a month ends (once you have payment data), or
@@ -102,6 +104,7 @@ export default function ReportsPage() {
             <Button onClick={generate} disabled={generating} size="sm">
               {generating ? "Compiling..." : "Compile last month now"}
             </Button>
+          </div>
           </CardContent>
         </Card>
       ) : (

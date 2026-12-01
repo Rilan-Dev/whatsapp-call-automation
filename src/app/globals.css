@@ -117,6 +117,100 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
+  }
+  ::selection {
+    @apply bg-primary/20;
   }
 }
+
+/* ---- App polish layer ---- */
+
+/* Subtle app canvas: soft gradient + faint grid so the dashboard never reads as a blank static page */
+.app-canvas {
+  background-color: var(--background);
+  background-image:
+    radial-gradient(60rem 30rem at 85% -10%, oklch(0.596 0.13 163 / 0.07), transparent 60%),
+    radial-gradient(50rem 28rem at -10% 110%, oklch(0.646 0.222 41.116 / 0.05), transparent 60%);
+  background-attachment: fixed;
+}
+
+/* Brand split-screen panel for auth pages */
+.auth-panel {
+  background:
+    radial-gradient(40rem 24rem at 20% 0%, oklch(0.65 0.14 165 / 0.35), transparent 60%),
+    radial-gradient(36rem 22rem at 90% 100%, oklch(0.55 0.12 200 / 0.30), transparent 60%),
+    linear-gradient(160deg, oklch(0.32 0.05 170), oklch(0.22 0.03 200));
+}
+.auth-panel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(oklch(1 0 0 / 0.09) 1px, transparent 1px);
+  background-size: 22px 22px;
+  pointer-events: none;
+}
+
+/* Card depth: hairline border + soft ambient shadow instead of the flat default */
+.card-elevated {
+  box-shadow:
+    0 1px 2px oklch(0.145 0 0 / 0.04),
+    0 8px 24px -12px oklch(0.145 0 0 / 0.10);
+  transition: box-shadow 200ms ease, transform 200ms ease;
+}
+.card-elevated:hover {
+  box-shadow:
+    0 1px 2px oklch(0.145 0 0 / 0.05),
+    0 16px 32px -16px oklch(0.145 0 0 / 0.16);
+}
+.card-lift:hover {
+  transform: translateY(-2px);
+}
+
+/* Shimmering skeletons while data loads */
+@keyframes shimmer {
+  100% { transform: translateX(100%); }
+}
+.skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+.skeleton-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background-image: linear-gradient(90deg, transparent, oklch(1 0 0 / 0.55), transparent);
+  animation: shimmer 1.6s infinite;
+}
+
+/* Soft pulse for the live-engine dot */
+@keyframes pulse-dot {
+  0%, 100% { box-shadow: 0 0 0 0 oklch(0.596 0.13 163 / 0.45); }
+  60% { box-shadow: 0 0 0 6px oklch(0.596 0.13 163 / 0); }
+}
+.live-dot {
+  animation: pulse-dot 2.2s ease-in-out infinite;
+}
+
+/* Gentle enter animation for page content (respects reduced motion) */
+@keyframes fade-rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.fade-rise {
+  animation: fade-rise 320ms ease both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fade-rise, .live-dot { animation: none; }
+  .skeleton-shimmer::after { animation: none; }
+}
+
+/* Slim, unobtrusive scrollbars for scroll regions */
+.scroll-slim::-webkit-scrollbar { width: 8px; height: 8px; }
+.scroll-slim::-webkit-scrollbar-thumb { background: oklch(0.9 0 0); border-radius: 8px; }
+.scroll-slim::-webkit-scrollbar-thumb:hover { background: oklch(0.85 0 0); }
+.scroll-slim::-webkit-scrollbar-track { background: transparent; }
+
+/* Numbers that line up in tables and stat cards */
+.tnum { font-variant-numeric: tabular-nums; }

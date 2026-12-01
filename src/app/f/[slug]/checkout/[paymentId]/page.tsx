@@ -62,7 +62,7 @@ export default function CheckoutPage() {
 
   if (notFound) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-muted/30 px-4">
+      <div className="app-canvas flex min-h-screen items-center justify-center px-4">
         <Card className="w-full max-w-md text-center">
           <CardHeader>
             <CardTitle>Payment not found</CardTitle>
@@ -75,7 +75,7 @@ export default function CheckoutPage() {
 
   if (!data) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-muted/30">
+      <div className="app-canvas flex min-h-screen items-center justify-center">
         <Loader2 className="h-6 w-6 animate-spin text-primary" aria-hidden />
       </div>
     )
@@ -83,10 +83,12 @@ export default function CheckoutPage() {
 
   if (done === "PAID") {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-muted/30 px-4">
+      <div className="app-canvas flex min-h-screen items-center justify-center px-4">
         <Card className="w-full max-w-md text-center">
           <CardContent className="pt-10 pb-8 px-6">
-            <PartyPopper className="mx-auto h-12 w-12 text-primary mb-4" aria-hidden />
+            <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/10">
+              <PartyPopper className="h-6 w-6 text-emerald-600" aria-hidden />
+            </span>
             <h1 className="text-2xl font-bold">Payment confirmed</h1>
             <p className="text-muted-foreground mt-2 text-sm">
               Thank you {data.memberName}! Your {data.amount.toLocaleString(undefined, { minimumFractionDigits: 2 })}{" "}
@@ -101,10 +103,12 @@ export default function CheckoutPage() {
 
   if (done === "ABANDONED") {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-muted/30 px-4">
+      <div className="app-canvas flex min-h-screen items-center justify-center px-4">
         <Card className="w-full max-w-md text-center">
           <CardContent className="pt-10 pb-8 px-6">
-            <Clock className="mx-auto h-12 w-12 text-muted-foreground mb-4" aria-hidden />
+            <span className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-muted">
+              <Clock className="h-6 w-6 text-muted-foreground" aria-hidden />
+            </span>
             <h1 className="text-2xl font-bold">No problem - pay later</h1>
             <p className="text-muted-foreground mt-2 text-sm">
               Your subscription is saved as pending. {data.businessName} will send you a WhatsApp
@@ -117,8 +121,8 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-muted/30 px-4 py-10">
-      <Card className="w-full max-w-md">
+    <div className="app-canvas flex min-h-screen items-center justify-center px-4 py-10">
+      <Card className="card-elevated fade-rise w-full max-w-md">
         <CardHeader className="text-center">
           <CardTitle className="text-xl">Complete your payment</CardTitle>
           <CardDescription>

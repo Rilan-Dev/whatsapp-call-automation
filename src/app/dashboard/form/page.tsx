@@ -8,6 +8,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useToast } from "@/hooks/use-toast"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { PageHeader } from "@/components/dashboard/page-header"
+import { Skeleton } from "@/components/ui/skeleton"
 
 interface FormInfo {
   slug: string
@@ -57,16 +59,13 @@ export default function PaymentFormPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold">Payment Form</h1>
-        <p className="text-muted-foreground mt-1">
-          Paste your payment provider API key once - the platform creates the payment form with the
-          fields needed for the payment flow and gives you a shareable link.
-        </p>
-      </div>
+      <PageHeader
+        title="Payment Form"
+        description="Paste your payment provider API key once — the platform creates the payment form and gives you a shareable link."
+      />
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
+        <Card className="card-elevated">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <KeyRound className="h-4 w-4 text-primary" aria-hidden /> Payment provider API key
@@ -110,7 +109,7 @@ export default function PaymentFormPage() {
           </CardContent>
         </Card>
 
-        <Card>
+        <Card className="card-elevated">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <Link2 className="h-4 w-4 text-primary" aria-hidden /> Your shareable link
@@ -122,11 +121,14 @@ export default function PaymentFormPage() {
           </CardHeader>
           <CardContent>
             {initialLoading ? (
-              <p className="text-sm text-muted-foreground">Loading...</p>
+              <div className="space-y-3">
+                <Skeleton className="skeleton-shimmer h-10 w-full" />
+                <Skeleton className="skeleton-shimmer h-9 w-56" />
+              </div>
             ) : form && formUrl ? (
               <div className="space-y-4">
                 <div className="flex flex-col sm:flex-row gap-2">
-                  <code className="flex-1 truncate rounded-md border bg-muted px-3 py-2 text-sm" title={formUrl}>
+                  <code className="flex-1 truncate rounded-md border bg-muted/60 px-3 py-2 text-sm" title={formUrl}>
                     {formUrl}
                   </code>
                   <Button
@@ -148,9 +150,15 @@ export default function PaymentFormPage() {
                 </a>
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">
-                Save your API key to generate the link automatically.
-              </p>
+              <div className="flex flex-col items-center justify-center rounded-xl border border-dashed py-10 text-center">
+                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-muted">
+                  <Link2 className="h-5 w-5 text-muted-foreground" aria-hidden />
+                </span>
+                <p className="mt-3 text-sm font-medium">No link yet</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Save your API key on the left — the link is generated automatically.
+                </p>
+              </div>
             )}
           </CardContent>
         </Card>

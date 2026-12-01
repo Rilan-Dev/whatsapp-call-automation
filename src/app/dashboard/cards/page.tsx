@@ -17,6 +17,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import { PageHeader } from "@/components/dashboard/page-header"
+import { Skeleton } from "@/components/ui/skeleton"
 
 interface CardItem {
   id: string
@@ -136,14 +138,8 @@ export default function CardsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Subscription Cards</h1>
-          <p className="text-muted-foreground mt-1">
-            Members choose their subscription amount from these cards on your payment form. Up to 3
-            cards are standard; the 4th is a one-time unlock.
-          </p>
-        </div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <PageHeader title="Subscription Cards" description="Members choose their subscription amount from these cards on your payment form. Up to 3 cards are standard; the 4th is a one-time unlock." />
         <div className="flex items-center gap-2">
           <Badge variant={unlocked ? "default" : "secondary"}>
             {unlocked ? "PRO - 4 cards available" : `Standard - ${cards.length}/3 cards used`}
@@ -161,11 +157,18 @@ export default function CardsPage() {
       </div>
 
       {loading ? (
-        <p className="text-sm text-muted-foreground">Loading cards...</p>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Skeleton className="skeleton-shimmer h-40" />
+          <Skeleton className="skeleton-shimmer h-40" />
+          <Skeleton className="skeleton-shimmer h-40" />
+        </div>
       ) : cards.length === 0 ? (
         <Card>
-          <CardContent className="py-12 text-center">
-            <Layers className="mx-auto h-10 w-10 text-muted-foreground mb-3" aria-hidden />
+          <CardContent>
+          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed py-12 text-center">
+            <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+              <Layers className="h-5 w-5 text-muted-foreground" aria-hidden />
+            </span>
             <p className="font-medium">No subscription cards yet</p>
             <p className="text-sm text-muted-foreground mt-1 mb-4">
               Create your first card - it will show up on your payment form immediately.
@@ -173,6 +176,7 @@ export default function CardsPage() {
             <Button onClick={() => setCreateOpen(true)} size="sm">
               <Plus className="mr-2 h-4 w-4" aria-hidden /> Create your first card
             </Button>
+          </div>
           </CardContent>
         </Card>
       ) : (

@@ -16,6 +16,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import { PageHeader } from "@/components/dashboard/page-header"
+import { Skeleton } from "@/components/ui/skeleton"
 
 interface PaymentItem {
   id: string
@@ -84,29 +86,32 @@ export default function MembersPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold">Members</h1>
-          <p className="text-muted-foreground mt-1">
-            Your customers from the payment flow, with their payment status. Cancelling a membership
-            sends the automated cancellation confirmation and thank-you messages.
-          </p>
-        </div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <PageHeader title="Members" description="Your customers from the payment flow, with their payment status. Cancelling a membership sends the automated cancellation confirmation and thank-you messages." />
         <Button variant="outline" size="sm" onClick={load}>
           <RefreshCw className="mr-2 h-4 w-4" aria-hidden /> Refresh
         </Button>
       </div>
 
       {loading ? (
-        <p className="text-sm text-muted-foreground">Loading members...</p>
+        <div className="space-y-3">
+          <Skeleton className="skeleton-shimmer h-14" />
+          <Skeleton className="skeleton-shimmer h-14" />
+          <Skeleton className="skeleton-shimmer h-14" />
+          <Skeleton className="skeleton-shimmer h-14" />
+        </div>
       ) : members.length === 0 ? (
         <Card>
-          <CardContent className="py-12 text-center">
-            <Users className="mx-auto h-10 w-10 text-muted-foreground mb-3" aria-hidden />
+          <CardContent>
+          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed py-12 text-center">
+            <span className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-muted">
+              <Users className="h-5 w-5 text-muted-foreground" aria-hidden />
+            </span>
             <p className="font-medium">No members yet</p>
             <p className="text-sm text-muted-foreground mt-1">
               Share your payment form link - members appear here as soon as they submit the form.
             </p>
+          </div>
           </CardContent>
         </Card>
       ) : (
