@@ -4,6 +4,7 @@ import { hashPassword } from "@/lib/crypto"
 import { createSession } from "@/lib/auth"
 import { json, badRequest, serverError } from "@/lib/api"
 import { isValidTimezone } from "@/lib/scheduler/time"
+import { createTrialSubscription } from "@/lib/subscription"
 import { audit } from "@/lib/audit"
 
 export async function POST(req: NextRequest) {
@@ -35,8 +36,11 @@ export async function POST(req: NextRequest) {
       },
     })
 
+    // SaaS onboarding: every tenant starts on a 14-day trial subscription
+    await createTrialSubscription(owner.id)
+
     await createSession(owner.id)
-    await audit({ ownerId: owner.id, action: "owner.signup", target: owner.id, meta: { email } })
+    await audit({ ownerId: owner.id, actor: `owner:${owner.id}`, action: "owner.signup", target: owner.id, meta: { email } })
 
     return json({ ok: true, owner: { id: owner.id, email: owner.email, name: owner.name, businessName: owner.businessName } })
   } catch (err) {

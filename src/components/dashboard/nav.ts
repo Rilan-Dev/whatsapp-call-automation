@@ -67,7 +67,7 @@ export function currentPage(pathname: string): { title: string; description: str
     "/dashboard/recordings": "Voice recordings used for scheduled calls",
     "/dashboard/runs": "Every message and call the engine has processed",
     "/dashboard/reports": "Monthly reports compiled for you, ready to download",
-    "/dashboard/settings": "Business profile, timezone and notification settings",
+    "/dashboard/settings": "Business profile, WhatsApp Business API and notification settings",
   }
   return { title: item.label, description: descriptions[item.href] ?? "" }
 }

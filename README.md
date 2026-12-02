@@ -27,9 +27,12 @@ The platform automates WhatsApp messages and phone calls to a business owner's c
 | FR-4 | Payment category automation | Pending → reminder with the payment link (or the owner's custom message); Confirmed → confirmation; Cancelled → cancellation confirmation + appreciation/thank-you; one reminder per payment; every send is a recorded work item | [#4](https://github.com/Rilan-Dev/whatsapp-call-automation/issues/4) |
 | FR-5 | Automated phone calls | Recording upload (audio, 20 MB cap); at the scheduled time the system calls the member, plays the owner's recorded voice and cuts the call automatically; call timeline recorded per run | [#5](https://github.com/Rilan-Dev/whatsapp-call-automation/issues/5) |
 | FR-6 | Monthly data | Month-end auto-compilation (and manual compile); CSV download; auto-delivery to the owner's WhatsApp and email with delivery status; DLQ-style retryable runs | [#6](https://github.com/Rilan-Dev/whatsapp-call-automation/issues/6) |
+| SAAS-1 | Platform admin | `/admin` control centre (separate admin auth): all tenants, subscription create/renew/cancel, suspension, password resets, manual expiry reminders, platform payment ledger, audit log | [#7](https://github.com/Rilan-Dev/whatsapp-call-automation/issues/7) |
+| SAAS-2 | Tenant subscriptions | Every signup starts on a 14-day trial; the admin sells Standard/PRO plans (monthly/quarterly/yearly, per-tenant price); renewals stack on the remaining window; expired/cancelled tenants have all automation blocked; expiry reminders (7/3/1/0 days) go out automatically on the tick via WhatsApp + email | [#7](https://github.com/Rilan-Dev/whatsapp-call-automation/issues/7) |
+| SAAS-3 | WhatsApp Cloud API (BYOK) | Tenants paste their own Meta WhatsApp Cloud API credentials (Phone number ID, WABA ID, access token) in Settings — verified live against `graph.facebook.com`, encrypted at rest, and used for every real WhatsApp send (reminders, broadcasts, reports); without them the simulated gateway stays in place | [#7](https://github.com/Rilan-Dev/whatsapp-call-automation/issues/7) |
 | — | Open items | 7 decisions to confirm before production providers are wired in | [#7](https://github.com/Rilan-Dev/whatsapp-call-automation/issues/7) |
 
-**V1 provider note:** WhatsApp messaging, calls, payment verification and email run on **simulation providers** so the complete BRD flow is testable end-to-end today. Each is a plugin behind a stable interface (`src/lib/providers/`) — production integrations drop in without core changes.
+**Provider note:** WhatsApp messaging runs through the **real Meta WhatsApp Cloud API** when a tenant configures their own credentials (BYOK, SAAS-3), and through a simulation provider otherwise. Calls, payment verification and email stay on simulation providers so the complete BRD flow is testable end-to-end. Each is a plugin behind a stable interface (`src/lib/providers/`) — production integrations drop in without core changes.
 
 ## Tech stack
 
@@ -51,8 +54,14 @@ cp .env.example .env   # then edit values (see table below)
 # 3. Create the database schema
 bun run db:push
 
-# 4. Run
-bun run dev            # http://localhost:3000
+# 4. Seed the platform admin (and backfill existing tenants)
+node scripts/seed-admin.cjs
+#    admin@callflow.app / CallFlowAdmin#2025 by default -
+#    override with ADMIN_EMAIL / ADMIN_NAME / ADMIN_PASSWORD
+
+# 5. Run
+bun run dev            # http://localhost:3000 (tenant app)
+                       # http://localhost:3000/admin (platform admin)
 ```
 
 ### Environment variables
@@ -65,10 +74,11 @@ bun run dev            # http://localhost:3000
 | `CRON_SECRET` | Required by external cron callers of `GET /api/cron/tick` |
 | `PLATFORM_FOURTH_CARD_PRICE` | Fixed amount (USD) to unlock the 4th subscription card |
 | `APP_URL` | Optional absolute origin used in message links (defaults to request origin) |
+| `ADMIN_EMAIL` / `ADMIN_NAME` / `ADMIN_PASSWORD` | Optional overrides for `scripts/seed-admin.cjs` (the platform admin login) |
 
 ### The automation tick
 
-`POST /api/cron/tick` (dashboard polls it every 20 s while open; external cron sends `x-cron-secret`) fans out due schedules, queues pending reminders, dispatches queued messages/calls through providers, and auto-compiles monthly reports when a month rolls over.
+`POST /api/cron/tick` (dashboard polls it every 20 s while open; external cron sends `x-cron-secret`) fans out due schedules, queues pending reminders, dispatches queued messages/calls through providers, auto-compiles monthly reports when a month rolls over, expires overdue tenant subscriptions, and sends tenant expiry reminders (7/3/1/0 days before, each tier once).
 
 ## Testing
 
@@ -152,8 +162,8 @@ Details and decision options: [issue #7](https://github.com/Rilan-Dev/whatsapp-c
 ## Status
 
 - BRD: Draft for review (Version 1)
-- **Implementation: V1 complete** — all FRs implemented, 19 unit tests + 40 e2e checks green, browser-verified
-- Next step: decide open item #7 (production providers), then implement real WhatsApp Cloud API / telephony / payment plugins behind the existing provider interfaces
+- **Implementation: V1 complete + SaaS layer** — all FRs + platform admin, tenant subscriptions, Meta WhatsApp Cloud API (BYOK) implemented; 34 admin-flow API checks + browser-verified
+- Next step: decide open item #7 (remaining production providers), then implement real telephony / payment plugins behind the existing provider interfaces
 
 ## License
 

@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { navSections } from "@/components/dashboard/nav"
+import type { TenantSubscription } from "@prisma/client"
 
 export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname()
@@ -67,10 +68,12 @@ export function Sidebar({
   businessName,
   ownerName,
   plan,
+  subscription,
 }: {
   businessName: string
   ownerName: string
   plan: string
+  subscription: TenantSubscription | null
 }) {
   const router = useRouter()
 
@@ -78,6 +81,27 @@ export function Sidebar({
     await fetch("/api/auth/logout", { method: "POST" })
     router.push("/login")
     router.refresh()
+  }
+
+  // Live subscription view (expired rolls up automatically)
+  const daysLeft = subscription ? Math.ceil((subscription.expiresAt.getTime() - Date.now()) / 86400000) : null
+  const subStatus =
+    subscription?.status === "CANCELLED"
+      ? "CANCELLED"
+      : daysLeft !== null && daysLeft <= 0
+        ? "EXPIRED"
+        : (subscription?.status ?? null)
+  const subLabel: Record<string, string> = {
+    ACTIVE: "Active",
+    TRIAL: "Free trial",
+    EXPIRED: "Expired",
+    CANCELLED: "Cancelled",
+  }
+  const subTone: Record<string, string> = {
+    ACTIVE: "border-emerald-200 bg-emerald-50 text-emerald-700",
+    TRIAL: "border-blue-200 bg-blue-50 text-blue-700",
+    EXPIRED: "border-red-200 bg-red-50 text-red-700",
+    CANCELLED: "border-zinc-200 bg-zinc-50 text-zinc-600",
   }
 
   return (
@@ -99,27 +123,36 @@ export function Sidebar({
         <SidebarNav />
       </div>
 
-      {/* Plan + logout */}
+      {/* Subscription + logout */}
       <div className="shrink-0 border-t p-3">
         <div className="rounded-xl border bg-gradient-to-br from-primary/5 to-transparent p-3">
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden /> Plan
+              <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden /> Subscription
             </span>
-            <Badge variant={plan === "PRO" ? "default" : "secondary"} className="font-medium">
-              {plan === "PRO" ? "PRO" : "Standard"}
-            </Badge>
+            {subStatus ? (
+              <Badge variant="outline" className={cn("font-medium", subTone[subStatus] ?? "")}>
+                {subLabel[subStatus] ?? subStatus}
+              </Badge>
+            ) : null}
           </div>
           <p className="mt-1.5 text-[11px] leading-snug text-muted-foreground">
-            {plan === "PRO" ? "4 subscription cards unlocked" : "3 cards included - the 4th is a one-time unlock"}
+            {subStatus === "EXPIRED" || subStatus === "CANCELLED"
+              ? "Automation is paused — renew via the platform admin."
+              : daysLeft !== null
+                ? `${plan === "PRO" ? "PRO (4 cards)" : "Standard (3 cards)"} · expires ${subscription!.expiresAt.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} (${daysLeft} d)`
+                : plan === "PRO"
+                  ? "PRO — 4 subscription cards unlocked"
+                  : "3 cards included — the 4th is a one-time unlock"}
           </p>
-          {plan !== "PRO" && (
-            <Link
-              href="/dashboard/cards"
-              className="mt-1.5 inline-block text-xs font-medium text-primary underline-offset-4 hover:underline"
-            >
-              Unlock the 4th card →
-            </Link>
+          {subStatus === "EXPIRED" || subStatus === "CANCELLED" ? (
+            <p className="mt-1.5 text-[11px] font-medium text-primary">
+              Contact the platform admin to renew →
+            </p>
+          ) : (
+            <p className="mt-1.5 text-[11px] text-muted-foreground">
+              Renewals and reminders are managed by your platform admin.
+            </p>
           )}
         </div>
         <Button variant="ghost" size="sm" className="mt-2 w-full justify-start text-muted-foreground" onClick={logout}>

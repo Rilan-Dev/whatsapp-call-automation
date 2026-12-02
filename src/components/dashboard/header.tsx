@@ -18,6 +18,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 import { Sidebar } from "@/components/dashboard/sidebar"
 import { EngineStatus } from "@/components/dashboard/engine-status"
 import { currentPage } from "@/components/dashboard/nav"
+import type { TenantSubscription } from "@prisma/client"
 
 function initials(name: string) {
   return name
@@ -33,11 +34,13 @@ export function Header({
   ownerName,
   ownerEmail,
   plan,
+  subscription,
 }: {
   businessName: string
   ownerName: string
   ownerEmail: string
   plan: string
+  subscription: TenantSubscription | null
 }) {
   const pathname = usePathname()
   const router = useRouter()
@@ -62,7 +65,7 @@ export function Header({
           </SheetTrigger>
           <SheetContent side="left" className="w-72 bg-card p-0">
             <SheetTitle className="sr-only">Navigation</SheetTitle>
-            <Sidebar businessName={businessName} ownerName={ownerName} plan={plan} />
+            <Sidebar businessName={businessName} ownerName={ownerName} plan={plan} subscription={subscription} />
           </SheetContent>
         </Sheet>
 

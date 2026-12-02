@@ -16,9 +16,12 @@ export async function POST(req: NextRequest) {
     if (!owner || !verifyPassword(password, owner.passwordHash)) {
       return badRequest("Invalid email or password")
     }
+    if (owner.suspended) {
+      return json({ error: "This account has been suspended by the platform admin. Please contact support." }, 403)
+    }
 
     await createSession(owner.id)
-    await audit({ ownerId: owner.id, action: "owner.login", target: owner.id })
+    await audit({ ownerId: owner.id, actor: `owner:${owner.id}`, action: "owner.login", target: owner.id })
     return json({ ok: true, owner: { id: owner.id, email: owner.email, name: owner.name, businessName: owner.businessName } })
   } catch (err) {
     return serverError(err)

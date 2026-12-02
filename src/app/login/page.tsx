@@ -47,12 +47,20 @@ export default function LoginPage() {
       title="Welcome back"
       subtitle="Log in to your automation platform"
       footer={
-        <p className="text-center">
-          No account yet?{" "}
-          <Link href="/signup" className="font-medium text-primary underline-offset-4 hover:underline">
-            Sign up
-          </Link>
-        </p>
+        <div className="space-y-2 text-center">
+          <p>
+            No account yet?{" "}
+            <Link href="/signup" className="font-medium text-primary underline-offset-4 hover:underline">
+              Sign up
+            </Link>
+          </p>
+          <p className="text-xs text-muted-foreground">
+            Platform operator?{" "}
+            <Link href="/admin/login" className="font-medium text-primary underline-offset-4 hover:underline">
+              Admin login
+            </Link>
+          </p>
+        </div>
       }
     >
       <form onSubmit={onSubmit} className="space-y-5" noValidate>

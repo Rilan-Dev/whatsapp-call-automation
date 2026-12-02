@@ -1,9 +1,10 @@
 import { db } from "@/lib/db"
 import { withOwner, json } from "@/lib/api"
+import { effectiveStatus, daysUntil } from "@/lib/subscription"
 
 /** Dashboard overview stats. */
 export const GET = withOwner(async (ownerId) => {
-  const owner = await db.owner.findUnique({ where: { id: ownerId } })
+  const owner = await db.owner.findUnique({ where: { id: ownerId }, include: { subscription: true, whatsappConfig: { select: { id: true, verifiedAt: true } } } })
   const since = new Date(Date.now() - 13 * 24 * 60 * 60 * 1000)
   since.setHours(0, 0, 0, 0)
   const [form, members, payments, cards, schedules, failedRuns, queuedRuns, recentRuns, lastReport, dailyRuns] = await Promise.all([
@@ -49,6 +50,7 @@ export const GET = withOwner(async (ownerId) => {
   }
 
   const succeeded = payments.filter((p) => p.status === "SUCCEEDED")
+  const sub = owner?.subscription ?? null
   return json({
     owner: owner
       ? {
@@ -60,6 +62,21 @@ export const GET = withOwner(async (ownerId) => {
           notifyEmail: owner.notifyEmail,
         }
       : null,
+    subscription: sub
+      ? {
+          status: effectiveStatus(sub),
+          plan: sub.plan,
+          amount: sub.amount,
+          currency: sub.currency,
+          billingPeriod: sub.billingPeriod,
+          expiresAt: sub.expiresAt,
+          daysLeft: daysUntil(sub.expiresAt),
+        }
+      : null,
+    whatsapp: {
+      live: !!owner?.whatsappConfig,
+      verified: !!owner?.whatsappConfig?.verifiedAt,
+    },
     form: form ? { slug: form.slug, provider: form.provider, apiKeyHint: form.apiKeyHint, published: form.published } : null,
     stats: {
       membersTotal: members.length,

@@ -26,6 +26,16 @@ import { cn } from "@/lib/utils"
 
 interface Stats {
   owner: { businessName: string; plan: string; timezone: string } | null
+  subscription: {
+    status: string
+    plan: string
+    amount: number
+    currency: string
+    billingPeriod: string
+    expiresAt: string
+    daysLeft: number
+  } | null
+  whatsapp: { live: boolean; verified: boolean }
   form: { slug: string; provider: string; apiKeyHint: string; published: boolean } | null
   stats: {
     membersTotal: number
@@ -280,6 +290,45 @@ export default function DashboardPage() {
           {data.owner?.timezone ? ` · ${data.owner.timezone.replace("_", " ")}` : ""}
         </p>
       </div>
+
+      {/* Subscription attention banner (SaaS layer) */}
+      {data.subscription && (data.subscription.daysLeft <= 7 || data.subscription.status === "EXPIRED" || data.subscription.status === "CANCELLED") && (
+        <Card className={data.subscription.status === "EXPIRED" || data.subscription.status === "CANCELLED" ? "border-red-200 bg-red-50/70" : "border-amber-200 bg-amber-50/70"}>
+          <CardContent className="flex flex-col items-start justify-between gap-3 pt-0 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-3 pt-5">
+              <span
+                className={cn(
+                  "mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
+                  data.subscription.status === "EXPIRED" || data.subscription.status === "CANCELLED" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-700"
+                )}
+              >
+                <AlertTriangle className="h-4 w-4" aria-hidden />
+              </span>
+              <div>
+                <p className={cn("font-medium", data.subscription.status === "EXPIRED" || data.subscription.status === "CANCELLED" ? "text-red-800" : "text-amber-900")}>
+                  {data.subscription.status === "EXPIRED"
+                    ? "Your subscription has expired — automation is paused"
+                    : data.subscription.status === "CANCELLED"
+                      ? "Your subscription was cancelled — automation is paused"
+                      : data.subscription.status === "TRIAL"
+                        ? `Your free trial ends in ${data.subscription.daysLeft} day${data.subscription.daysLeft === 1 ? "" : "s"}`
+                        : `Your subscription expires in ${data.subscription.daysLeft} day${data.subscription.daysLeft === 1 ? "" : "s"}`}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {data.subscription.plan} plan · expires{" "}
+                  {new Date(data.subscription.expiresAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}
+                  {" "}— renew with the platform admin to keep every message, call and reminder running.
+                </p>
+              </div>
+            </div>
+            <Link href="/dashboard/settings" className="shrink-0 pb-4 sm:pb-5">
+              <Button variant="outline" size="sm">
+                Subscription details <ArrowRight className="ml-2 h-4 w-4" aria-hidden />
+              </Button>
+            </Link>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Attention panel: only what needs a human */}
       {s.failedRuns > 0 && (

@@ -20,6 +20,7 @@ model Owner {
   whatsappNumber String? // owner's WhatsApp number for monthly data delivery
   notifyEmail    String? // owner's email for monthly data delivery
   plan           String   @default("STANDARD") // STANDARD (3 cards) | PRO (4th card unlocked)
+  suspended      Boolean  @default(false) // set by the platform admin; blocks login + automation
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -31,6 +32,101 @@ model Owner {
   recordings Recording[]
   runs       AutomationRun[]
   reports    MonthlyReport[]
+  subscription  TenantSubscription?
+  platformPayments PlatformPayment[]
+  whatsappConfig  WhatsAppConfig?
+}
+
+// ============================================================
+// Platform admin - operates the SaaS side: tenants, their
+// subscriptions, platform payments and expiry reminders
+// ============================================================
+model PlatformAdmin {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  createdSubscriptions TenantSubscription[] @relation("SubscriptionCreator")
+  recordedPayments    PlatformPayment[] @relation("PaymentRecorder")
+}
+
+// ============================================================
+// Tenant subscription - the platform plan a business rents.
+// Created/renewed by the platform admin (or as a 14-day trial
+// on signup); expiry is enforced by the automation engine.
+// ============================================================
+model TenantSubscription {
+  id            String   @id @default(cuid())
+  ownerId       String   @unique // one subscription row per tenant (history in PlatformPayment)
+  owner         Owner    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  plan          String   @default("STANDARD") // STANDARD | PRO
+  status        String   @default("TRIAL") // TRIAL | ACTIVE | EXPIRED | CANCELLED
+  amount        Float    @default(0) // recurring price agreed with the admin
+  currency      String   @default("USD")
+  billingPeriod String   @default("MONTHLY") // MONTHLY | QUARTERLY | YEARLY
+  startsAt      DateTime @default(now())
+  expiresAt     DateTime // end of the paid/trial window
+  cancelledAt   DateTime?
+  // Expiry-reminder tiers already sent: e.g. {"7": true, "3": true}
+  remindersJson String   @default("{}")
+  lastReminderAt DateTime?
+  notes         String?
+  createdByAdminId String?
+  createdByAdmin   PlatformAdmin? @relation("SubscriptionCreator", fields: [createdByAdminId], references: [id], onDelete: SetNull)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  payments PlatformPayment[]
+
+  @@index([status, expiresAt])
+}
+
+// ============================================================
+// Platform payments - subscription money the admin collects
+// from tenants (recorded by hand or on renewal)
+// ============================================================
+model PlatformPayment {
+  id              String   @id @default(cuid())
+  ownerId         String
+  owner           Owner    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  subscriptionId  String?
+  subscription    TenantSubscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  amount          Float
+  currency        String   @default("USD")
+  method          String   @default("MANUAL") // MANUAL | BANK_TRANSFER | CARD | CASH | ONLINE
+  status          String   @default("SUCCEEDED") // SUCCEEDED | FAILED | REFUNDED
+  ref             String?  @unique // admin reference / receipt number
+  paidAt          DateTime @default(now())
+  recordedByAdminId String?
+  recordedByAdmin   PlatformAdmin? @relation("PaymentRecorder", fields: [recordedByAdminId], references: [id], onDelete: SetNull)
+  createdAt       DateTime @default(now())
+
+  @@index([ownerId, createdAt])
+  @@index([paidAt])
+}
+
+// ============================================================
+// Meta WhatsApp Cloud API configuration per tenant (BYOK):
+// when set + verified, WhatsApp traffic goes out through the
+// tenant's own Meta Cloud API numbers; otherwise simulation.
+// ============================================================
+model WhatsAppConfig {
+  id                String   @id @default(cuid())
+  ownerId           String   @unique
+  owner             Owner    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  phoneNumberId     String // Meta "Phone number ID"
+  wabaId            String? // WhatsApp Business Account ID (optional)
+  accessTokenEnc    String // AES-256-GCM encrypted at rest
+  accessTokenHint  String // last 4 characters, safe to display
+  displayNumber     String? // verified display phone number from Meta
+  verifiedName      String? // verified business name from Meta
+  qualityRating     String?
+  verifiedAt        DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 }
 
 // ============================================================
@@ -212,10 +308,12 @@ model MonthlyReport {
 model AuditLog {
   id        String   @id @default(cuid())
   ownerId   String?
+  actor     String? // "owner:<id>" | "admin:<id>" (null = legacy owner rows)
   action    String
   target    String?
   meta      String?
   createdAt DateTime @default(now())
 
   @@index([ownerId, createdAt])
+  @@index([action, createdAt])
 }

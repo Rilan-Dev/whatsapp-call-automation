@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import { Unauthorized } from "@/lib/auth"
+import { AdminUnauthorized } from "@/lib/admin-auth"
 
 // All API responses are owner-scoped and must never be cached by the browser
 // (GETs like /api/recordings can otherwise be served stale after data changes).
@@ -37,6 +38,22 @@ export function withOwner<T extends unknown[]>(
       return await handler(owner.id, ...args)
     } catch (err) {
       if (err instanceof Unauthorized) return unauthorized()
+      return serverError(err)
+    }
+  }
+}
+
+/** Wrap an admin API handler with platform-admin auth + error handling. */
+export function withAdmin<T extends unknown[]>(
+  handler: (admin: { id: string; name: string; email: string }, ...args: T) => Promise<Response>
+): (...args: T) => Promise<Response> {
+  return async (...args: T) => {
+    try {
+      const { requireAdmin } = await import("@/lib/admin-auth")
+      const admin = await requireAdmin()
+      return await handler(admin, ...args)
+    } catch (err) {
+      if (err instanceof AdminUnauthorized) return unauthorized()
       return serverError(err)
     }
   }

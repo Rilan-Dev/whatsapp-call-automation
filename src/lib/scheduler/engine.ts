@@ -1,9 +1,10 @@
 import { db } from "@/lib/db"
-import { getWhatsAppProvider } from "@/lib/providers/whatsapp"
+import { getWhatsAppProviderFor } from "@/lib/providers/whatsapp"
 import { getCallProvider } from "@/lib/providers/telephony"
 import { getEmailProvider } from "@/lib/providers/email"
 import { renderTemplate, DEFAULT_TEMPLATES } from "./templates"
 import { nextDailyOccurrence, previousMonth, zonedDateString, currentMonth } from "./time"
+import { automationBlocked, dueReminderTiers, effectiveStatus, reminderText } from "@/lib/subscription"
 import path from "path"
 import type { Member, Payment, PaymentForm, Owner, Schedule, Recording } from "@prisma/client"
 
@@ -21,6 +22,8 @@ export interface TickResult {
   runsSent: number
   runsFailed: number
   monthlyReportsGenerated: number
+  subscriptionsExpired: number
+  subscriptionRemindersSent: number
 }
 
 type MemberWithPayment = Member & { card?: { amount: number; currency: string } | null }
@@ -297,7 +300,7 @@ export async function onMemberCancelled(member: Member, origin: string): Promise
 // Dispatch queue: send queued work items through providers
 // ------------------------------------------------------------
 
-async function dispatchQueuedRuns(limit = 100): Promise<{ sent: number; failed: number }> {
+async function dispatchQueuedRuns(limit = 100): Promise<{ sent: number; failed: number; blocked: number }> {
   const queued = await db.automationRun.findMany({
     where: { status: "QUEUED" },
     include: { member: true, schedule: { include: { recording: true } } },
@@ -305,12 +308,39 @@ async function dispatchQueuedRuns(limit = 100): Promise<{ sent: number; failed: 
     take: limit,
   })
 
-  const whatsapp = getWhatsAppProvider()
   const callProvider = getCallProvider()
+
+  // SaaS enforcement: one lookup per tenant, then skip their runs when
+  // the account is suspended or the subscription expired/cancelled.
+  const tenantCache = new Map<string, { blocked: boolean; suspended: boolean }>()
+  async function tenantBlocked(ownerId: string): Promise<boolean> {
+    if (!tenantCache.has(ownerId)) {
+      const owner = await db.owner.findUnique({ where: { id: ownerId }, include: { subscription: true } })
+      const blocked = !!owner && (owner.suspended || automationBlocked(owner.subscription))
+      tenantCache.set(ownerId, { blocked, suspended: !!owner?.suspended })
+    }
+    return tenantCache.get(ownerId)!.blocked
+  }
 
   let sent = 0
   let failed = 0
+  let blocked = 0
+
   for (const run of queued) {
+    if (await tenantBlocked(run.ownerId)) {
+      const why = tenantCache.get(run.ownerId)!.suspended
+        ? "Tenant account suspended by the platform admin"
+        : "Tenant subscription expired/cancelled - renew via the platform admin"
+      await db.automationRun.update({
+        where: { id: run.id },
+        data: { status: "FAILED", detail: `Blocked: ${why}`, sentAt: new Date() },
+      })
+      blocked++
+      failed++
+      continue
+    }
+
+    const whatsapp = await getWhatsAppProviderFor(run.ownerId)
     try {
       if (run.channel === "CALL") {
         const recording = run.schedule?.recording ?? null
@@ -362,7 +392,7 @@ async function dispatchQueuedRuns(limit = 100): Promise<{ sent: number; failed: 
       })
     }
   }
-  return { sent, failed }
+  return { sent, failed, blocked }
 }
 
 // ------------------------------------------------------------
@@ -471,8 +501,8 @@ export async function deliverMonthlyReport(ownerId: string, month: string): Prom
   }
   const summary = `${owner.businessName} monthly report for ${month}: ${totals.membersTotal} members, ${totals.paymentsSucceeded} confirmed payments, ${totals.revenue} ${totals.currency} revenue. Full data attached.`
 
-  // WhatsApp leg
-  const whatsapp = getWhatsAppProvider()
+  // WhatsApp leg (tenant's own Meta Cloud API when configured - BRD open item 3)
+  const whatsapp = await getWhatsAppProviderFor(ownerId)
   if (owner.whatsappNumber) {
     const r = await whatsapp.sendMessage(owner.whatsappNumber, summary)
     await db.monthlyReport.update({
@@ -516,9 +546,10 @@ export async function deliverMonthlyReport(ownerId: string, month: string): Prom
 
 /** Auto month-end generation+delivery for every owner with data (runs on tick). */
 async function autoMonthlyReports(): Promise<number> {
-  const owners = await db.owner.findMany({ select: { id: true, timezone: true } })
+  const owners = await db.owner.findMany({ include: { subscription: true } })
   let generated = 0
   for (const owner of owners) {
+    if (owner.suspended || automationBlocked(owner.subscription)) continue
     const tz = owner.timezone || "UTC"
     const prevMonth = previousMonth(currentMonth(tz))
     const existing = await db.monthlyReport.findUnique({
@@ -535,14 +566,109 @@ async function autoMonthlyReports(): Promise<number> {
 }
 
 // ------------------------------------------------------------
+// SaaS layer: tenant subscription expiry reminders (sent to the
+// owner via WhatsApp + email; each tier fires once). Also keeps
+// TRIAL/ACTIVE rows whose time passed flipped to EXPIRED.
+// ------------------------------------------------------------
+
+async function expireOverdueSubscriptions(): Promise<number> {
+  const overdue = await db.tenantSubscription.findMany({
+    where: { status: { in: ["TRIAL", "ACTIVE"] }, expiresAt: { lte: new Date() } },
+  })
+  for (const sub of overdue) {
+    await db.tenantSubscription.update({ where: { id: sub.id }, data: { status: "EXPIRED" } })
+  }
+  return overdue.length
+}
+
+async function sendSubscriptionReminders(): Promise<{ sent: number; whatsappProvider: string }> {
+  const subs = await db.tenantSubscription.findMany({
+    where: { status: { in: ["TRIAL", "ACTIVE"] } },
+    include: { owner: true },
+  })
+  let sent = 0
+  let lastProvider = ""
+  for (const sub of subs) {
+    const tiers = dueReminderTiers(sub)
+    if (tiers.length === 0) continue
+    const text = reminderText(sub, sub.owner.businessName)
+
+    // WhatsApp leg (the tenant's own Meta Cloud API when configured)
+    if (sub.owner.whatsappNumber) {
+      const whatsapp = await getWhatsAppProviderFor(sub.ownerId)
+      lastProvider = whatsapp.name
+      const r = await whatsapp.sendMessage(sub.owner.whatsappNumber, text)
+      await db.automationRun.create({
+        data: {
+          ownerId: sub.ownerId,
+          channel: "MESSAGE",
+          kind: "SUBSCRIPTION_REMINDER",
+          status: r.ok ? "SENT" : "FAILED",
+          content: text,
+          detail: `Subscription reminder (${tiers.join("+")} day tier) via ${r.provider}: ${r.detail}`,
+          sentAt: new Date(),
+        },
+      })
+      if (r.ok) sent++
+    }
+
+    // Email leg
+    if (sub.owner.notifyEmail) {
+      const email = getEmailProvider()
+      const r = await email.sendEmail(
+        sub.owner.notifyEmail,
+        `Your CallFlow ${sub.status === "TRIAL" ? "trial" : "subscription"} expires soon - ${sub.owner.businessName}`,
+        text
+      )
+      await db.automationRun.create({
+        data: {
+          ownerId: sub.ownerId,
+          channel: "EMAIL",
+          kind: "SUBSCRIPTION_REMINDER",
+          status: r.ok ? "SENT" : "FAILED",
+          content: text,
+          detail: `Subscription reminder email (${tiers.join("+")} day tier): ${r.detail}`,
+          sentAt: new Date(),
+        },
+      })
+    }
+
+    // Mark the fired tiers as sent
+    const sentMap = (() => {
+      try {
+        return JSON.parse(sub.remindersJson || "{}") as Record<string, boolean>
+      } catch {
+        return {}
+      }
+    })()
+    for (const t of tiers) sentMap[String(t)] = true
+    await db.tenantSubscription.update({
+      where: { id: sub.id },
+      data: { remindersJson: JSON.stringify(sentMap), lastReminderAt: new Date() },
+    })
+  }
+  return { sent, whatsappProvider: lastProvider }
+}
+
+// ------------------------------------------------------------
 // The tick: run by the dashboard auto-poller and /api/cron/tick
 // ------------------------------------------------------------
 
 export async function runTick(origin: string): Promise<TickResult> {
   const now = new Date()
+  const subscriptionsExpired = await expireOverdueSubscriptions()
   const broadcastsDispatched = await processDueSchedules(now)
   const pendingRemindersQueued = await queuePendingReminders(origin)
   const { sent, failed } = await dispatchQueuedRuns()
   const monthlyReportsGenerated = await autoMonthlyReports()
-  return { broadcastsDispatched, pendingRemindersQueued, runsSent: sent, runsFailed: failed, monthlyReportsGenerated }
+  const subscriptionReminders = await sendSubscriptionReminders()
+  return {
+    broadcastsDispatched,
+    pendingRemindersQueued,
+    runsSent: sent,
+    runsFailed: failed,
+    monthlyReportsGenerated,
+    subscriptionsExpired,
+    subscriptionRemindersSent: subscriptionReminders.sent,
+  }
 }
