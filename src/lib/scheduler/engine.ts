@@ -2,10 +2,10 @@ import { db } from "@/lib/db"
 import { getWhatsAppProviderFor } from "@/lib/providers/whatsapp"
 import { getCallProvider } from "@/lib/providers/telephony"
 import { getEmailProvider } from "@/lib/providers/email"
+import { resolveRecordingPath } from "@/lib/storage"
 import { renderTemplate, DEFAULT_TEMPLATES } from "./templates"
 import { nextDailyOccurrence, previousMonth, zonedDateString, currentMonth } from "./time"
 import { automationBlocked, dueReminderTiers, effectiveStatus, reminderText } from "@/lib/subscription"
-import path from "path"
 import type { Member, Payment, PaymentForm, Owner, Schedule, Recording } from "@prisma/client"
 
 // ============================================================
@@ -36,7 +36,7 @@ function checkoutUrl(origin: string, formSlug: string, ref: string): string {
 /** Absolute path for a recording file, if it exists on this host. */
 function recordingAbsolutePath(rec: Recording | null | undefined): string | null {
   if (!rec) return null
-  return path.join(process.cwd(), "uploads", "recordings", path.basename(rec.filePath))
+  return resolveRecordingPath(rec.filePath)
 }
 
 /** Queue a single work item (AutomationRun) for a member. */

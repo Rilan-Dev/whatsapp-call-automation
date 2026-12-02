@@ -3,7 +3,7 @@ import { db } from "@/lib/db"
 import { withOwner, json, notFound, requestOrigin } from "@/lib/api"
 import { getWhatsAppProvider } from "@/lib/providers/whatsapp"
 import { getCallProvider } from "@/lib/providers/telephony"
-import path from "path"
+import { resolveRecordingPath } from "@/lib/storage"
 import { audit } from "@/lib/audit"
 
 /** Retry a failed work item from the attention panel. */
@@ -18,7 +18,7 @@ export const POST = withOwner(async (ownerId, req: NextRequest, ctx: { params: P
 
   if (run.channel === "CALL") {
     const recording = run.schedule?.recording ?? null
-    const abs = recording ? path.join(process.cwd(), "uploads", "recordings", path.basename(recording.filePath)) : null
+    const abs = recording ? resolveRecordingPath(recording.filePath) : null
     const result = await getCallProvider().placeCall(run.member?.phone ?? "", recording?.name ?? "recording", abs)
     await db.automationRun.update({
       where: { id },

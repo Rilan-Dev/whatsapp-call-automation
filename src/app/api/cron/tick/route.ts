@@ -13,14 +13,25 @@ import { getSessionOwner } from "@/lib/auth"
  *   3. dispatches queued messages/calls through providers
  *   4. auto-generates + delivers monthly reports (FR-6)
  *
- * Accepted callers: a valid x-cron-secret header, an
- * authenticated owner session (the dashboard), or a
- * same-origin request.
+ * POST callers: a valid x-cron-secret header, an authenticated
+ * owner session (the dashboard), or a same-origin request.
+ *
+ * GET callers (external cron): the x-cron-secret header or a
+ * ?secret= query parameter (Vercel cron jobs cannot send
+ * custom headers, so the secret rides in the URL).
  */
-export async function POST(req: NextRequest) {
+function cronSecretOk(req: NextRequest): boolean {
   const secret = process.env.CRON_SECRET
-  const provided = req.headers.get("x-cron-secret")
-  if (secret && provided !== secret) {
+  if (!secret) return true // no secret configured -> open (demo mode)
+  const header = req.headers.get("x-cron-secret")
+  if (header && header === secret) return true
+  const query = req.nextUrl.searchParams.get("secret")
+  if (query && query === secret) return true
+  return false
+}
+
+export async function POST(req: NextRequest) {
+  if (!cronSecretOk(req)) {
     const owner = await getSessionOwner()
     const referer = req.headers.get("referer") ?? ""
     const sameOrigin = referer.startsWith(requestOrigin(req))
@@ -33,9 +44,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  const secret = process.env.CRON_SECRET
-  const provided = req.headers.get("x-cron-secret")
-  if (secret && provided !== secret) {
+  if (!cronSecretOk(req)) {
     return json({ error: "Unauthorized" }, 401)
   }
   const result = await runTick(requestOrigin(req))

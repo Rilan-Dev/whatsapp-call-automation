@@ -2,6 +2,16 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Pin the standalone-output root to THIS project directory. Without it,
+  // Next.js infers a workspace root from any ancestor directory that has a
+  // lockfile (package-lock.json / bun.lock / .git). The publish pipeline
+  // clones the repo into a subdirectory of a machine that has lockfiles
+  // further up, so the inferred root was the parent workspace and the
+  // standalone server landed at .next/standalone/<clone-name>/server.js
+  // instead of .next/standalone/server.js - the `start` script then failed
+  // with "Module not found" and publishing broke. Pinning the root keeps
+  // the output layout stable no matter where the repo is built.
+  outputFileTracingRoot: process.cwd(),
   typescript: {
     ignoreBuildErrors: true,
   },

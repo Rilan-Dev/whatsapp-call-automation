@@ -1,5 +1,9 @@
 generator client {
   provider = "prisma-client-js"
+  // Serverless hosts (Vercel) run the query engine on Amazon Linux
+  // while local development runs on Debian - include the binaries
+  // for every platform the app may build or run on.
+  binaryTargets = ["native", "rhel-openssl-3.0.x", "rhel-openssl-1.0.x", "debian-openssl-3.0.x"]
 }
 
 datasource db {

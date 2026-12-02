@@ -1,10 +1,11 @@
-import fs from "fs/promises"
-import path from "path"
 import type { EmailProvider, SendResult } from "./types"
 
 // ============================================================
 // Email provider - simulation plugin (used for FR-6 monthly
 // data delivery). Production plugin: SMTP / Resend / SES.
+//
+// Recording file storage helpers moved to @/lib/storage
+// (writable /tmp directory on serverless hosts).
 // ============================================================
 
 class SimulationEmailProvider implements EmailProvider {
@@ -25,20 +26,4 @@ class SimulationEmailProvider implements EmailProvider {
 
 export function getEmailProvider(): EmailProvider {
   return new SimulationEmailProvider()
-}
-
-// ============================================================
-// Recording file storage helpers (FR-5.1).
-// Files live under uploads/recordings (gitignored). In
-// production these belong in object storage (S3/R2/...).
-// ============================================================
-
-export function recordingsDir(): string {
-  return path.join(process.cwd(), "uploads", "recordings")
-}
-
-export async function ensureRecordingsDir(): Promise<string> {
-  const dir = recordingsDir()
-  await fs.mkdir(dir, { recursive: true })
-  return dir
 }

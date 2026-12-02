@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server"
 import { db } from "@/lib/db"
 import { withOwner, json, badRequest } from "@/lib/api"
-import { ensureRecordingsDir } from "@/lib/providers/email"
+import { ensureRecordingsDir } from "@/lib/storage"
 import { audit } from "@/lib/audit"
 import crypto from "crypto"
 import fs from "fs/promises"

@@ -7,6 +7,14 @@
 // ============================================================
 const crypto = require("crypto")
 const { PrismaClient } = require("@prisma/client")
+
+// Absolute fallback so the seed works in any environment (the Prisma CLI
+// resolves relative sqlite paths against the schema directory while the
+// client resolves them against the cwd - absolute keeps both consistent).
+if (!process.env.DATABASE_URL) {
+  process.env.DATABASE_URL = `file:${process.cwd()}/db/custom.db`
+}
+
 const db = new PrismaClient()
 
 function hashPassword(password) {
