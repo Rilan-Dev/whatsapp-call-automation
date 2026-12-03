@@ -30,10 +30,16 @@ export const PUT = withOwner(async (ownerId, req: NextRequest) => {
   const accessToken = String(body.accessToken ?? "").trim()
 
   if (!/^\d{5,}$/.test(phoneNumberId)) return badRequest("Phone number ID must be the numeric Meta phone number ID")
-  if (!wabaId) return badRequest("WhatsApp Business Account ID (WABA ID) is required")
+  if (!/^\d{5,}$/.test(wabaId))
+    return badRequest("WABA ID must be the numeric WhatsApp Business Account ID shown in API Setup (not an email or name)")
   if (accessToken.length < 20) return badRequest("Access token looks too short - paste the full Meta access token")
 
   const verify = await verifyCloudApiCredentials({ phoneNumberId, accessToken })
+
+  // Fail closed: an unverified pair (bad token, or a WABA ID pasted as
+  // the Phone number ID) must not be saved - it used to look "connected"
+  // while every send failed.
+  if (!verify.ok) return badRequest(verify.detail)
 
   const data = {
     ownerId,
@@ -44,7 +50,7 @@ export const PUT = withOwner(async (ownerId, req: NextRequest) => {
     displayNumber: verify.displayNumber ?? null,
     verifiedName: verify.verifiedName ?? null,
     qualityRating: verify.qualityRating ?? null,
-    verifiedAt: verify.ok ? new Date() : null,
+    verifiedAt: new Date(),
   }
 
   await db.whatsAppConfig.upsert({ where: { ownerId }, create: data, update: data })

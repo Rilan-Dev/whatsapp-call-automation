@@ -116,14 +116,18 @@ assert 13 <= new_t["subscription"]["daysLeft"] <= 14, "trial should be ~14 days"
 
 print("== 10. Tenant WhatsApp Cloud API config ==")
 call("GET", "/api/settings/whatsapp", None, 200, "wa status (unconfigured)")
-call("PUT", "/api/settings/whatsapp", {"phoneNumberId": "123456789012345", "wabaId": "987654321", "accessToken": "EAAG_fake_token_for_validation_test_1234567890"}, 200, "save wa config -> Meta verify")
-call("GET", "/api/settings/whatsapp", None, 200, "wa status (configured)")
-t = call("POST", "/api/settings/whatsapp/test", {"to": "+971501234567"}, 200, "test message via (unverified) cloud api")
-print(f"     test result: ok={t.get('ok')} simulated={t.get('simulated')} detail={str(t.get('detail'))[:90]}")
-call("DELETE", "/api/settings/whatsapp", None, 200, "disconnect wa config")
+# Fail-closed save: an unverified pair (bad token) is rejected with the
+# Meta verify error, and nothing is persisted.
+t = call("PUT", "/api/settings/whatsapp", {"phoneNumberId": "123456789012345", "wabaId": "987654321", "accessToken": "EAAG_fake_token_for_validation_test_1234567890"}, 400, "save with bad token rejected")
+assert "Meta" in str(t.get("error", "")), f"verify error surfaced, got: {t}"
+# WABA ID must be numeric (emails are rejected)
+t = call("PUT", "/api/settings/whatsapp", {"phoneNumberId": "123456789012345", "wabaId": "someone@example.com", "accessToken": "EAAG_fake_token_for_validation_test_1234567890"}, 400, "save with email WABA ID rejected")
+assert "numeric" in str(t.get("error", "")), f"numeric-WABA validation, got: {t}"
+t = call("GET", "/api/settings/whatsapp", None, 200, "wa status (still unconfigured - nothing saved)")
+assert not t.get("configured"), f"rejected save must not persist, got: {t}"
 t = call("POST", "/api/settings/whatsapp/test", {"to": "+971501234567"}, 200, "test message via simulation")
-assert t.get("simulated") is True, "after disconnect should be simulation"
-call("GET", "/api/settings/whatsapp", None, 200, "wa status (disconnected)")
+assert t.get("simulated") is True, "without a saved config should be simulation"
+call("DELETE", "/api/settings/whatsapp", None, 200, "disconnect wa config (idempotent)")
 
 print("== 11. Admin logout ==")
 call("POST", "/api/admin/auth/logout", None, 200, "admin logout")

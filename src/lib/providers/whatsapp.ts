@@ -66,10 +66,17 @@ class CloudApiWhatsAppProvider implements WhatsAppProvider {
         error?: { message?: string; code?: number; type?: string }
       }
       if (!res.ok) {
+        let detail = `Meta Cloud API error ${data.error?.code ?? res.status}: ${data.error?.message ?? res.statusText}`
+        if (data.error?.code === 131047) {
+          // Meta's customer messaging window: free-form text is only
+          // allowed within 24h of the recipient's last inbound message.
+          detail +=
+            " - the recipient has not messaged this business number within the last 24 hours; outside that window Meta requires a pre-approved template message."
+        }
         return {
           ok: false,
           provider: this.name,
-          detail: `Meta Cloud API error ${data.error?.code ?? res.status}: ${data.error?.message ?? res.statusText}`,
+          detail,
           simulated: false,
         }
       }
@@ -131,7 +138,38 @@ export async function getWhatsAppProviderFor(ownerId: string): Promise<WhatsAppP
   return new SimulationWhatsAppProvider()
 }
 
-/** Verify a Meta credential pair against the real Cloud API (read-only call). */
+/**
+ * When the ID resolves to a WABA node (not a phone number), build a hint
+ * listing the phone numbers on that WABA so the user can copy the right
+ * Phone number ID. Returns null when nothing useful can be listed.
+ */
+async function phoneNumbersHint(cfg: CloudApiConfig): Promise<string | null> {
+  try {
+    const res = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${cfg.phoneNumberId}/phone_numbers`, {
+      headers: { Authorization: `Bearer ${cfg.accessToken}` },
+    })
+    const data = (await res.json().catch(() => ({}))) as {
+      data?: { id?: string; display_phone_number?: string }[]
+    }
+    const phones = (data.data ?? [])
+      .filter((p) => p.id && p.display_phone_number)
+      .slice(0, 3)
+      .map((p) => `${p.display_phone_number} (Phone number ID ${p.id})`)
+    if (!phones.length) return null
+    return `Phone number(s) on this account: ${phones.join(", ")}. Paste that Phone number ID instead.`
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Verify a Meta credential pair against the real Cloud API (read-only
+ * calls). A 200 response alone is NOT enough: a WABA node also answers
+ * with 200, which used to mark a WABA ID as "verified" while every send
+ * failed with "Unsupported post request" (error 100). The node shape is
+ * checked - a phone-number node carries display_phone_number /
+ * verified_name, a WABA node does not.
+ */
 export async function verifyCloudApiCredentials(
   cfg: CloudApiConfig
 ): Promise<{ ok: boolean; detail: string; displayNumber?: string; verifiedName?: string; qualityRating?: string }> {
@@ -147,6 +185,19 @@ export async function verifyCloudApiCredentials(
     }
     if (!res.ok) {
       return { ok: false, detail: `Meta Cloud API error ${data.error?.code ?? res.status}: ${data.error?.message ?? res.statusText}` }
+    }
+    if (data.display_phone_number === undefined && data.verified_name === undefined) {
+      // The ID points at a WABA (WhatsApp Business Account) node, not a
+      // phone number - the user pasted the WABA ID into the wrong field.
+      const hint = await phoneNumbersHint(cfg)
+      return {
+        ok: false,
+        detail:
+          `"${cfg.phoneNumberId}" is a WhatsApp Business Account (WABA) ID, not a Phone number ID.` +
+          (hint
+            ? ` ${hint}`
+            : ' In Meta Business Manager, open WhatsApp, go to API Setup and copy the "Phone number ID" shown directly under your phone number.'),
+      }
     }
     return {
       ok: true,

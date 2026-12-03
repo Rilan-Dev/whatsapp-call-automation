@@ -361,7 +361,8 @@ function WhatsAppApiCard() {
               onChange={(e) => setWaForm({ ...waForm, phoneNumberId: e.target.value })}
             />
             <p className="text-xs text-muted-foreground">
-              Meta Business Manager → WhatsApp → API Setup → &quot;Phone number ID&quot;.
+              Meta Business Manager → WhatsApp → API Setup → &quot;Phone number ID&quot;: the long number directly under your
+              phone number (not the WABA ID).
             </p>
           </div>
           <div className="space-y-2">
@@ -373,7 +374,9 @@ function WhatsAppApiCard() {
               value={waForm.wabaId}
               onChange={(e) => setWaForm({ ...waForm, wabaId: e.target.value })}
             />
-            <p className="text-xs text-muted-foreground">The WABA ID shown in API Setup.</p>
+            <p className="text-xs text-muted-foreground">
+              The numeric WABA ID shown in API Setup (not your email or business name).
+            </p>
           </div>
           <div className="space-y-2 sm:col-span-2">
             <div className="flex items-center justify-between">
