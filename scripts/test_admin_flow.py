@@ -72,16 +72,17 @@ detail = call("GET", f"/api/admin/tenants/{tid}", label="tenant detail")
 assert detail["tenant"]["subscription"]["status"] == "TRIAL", "fresh tenant should be on TRIAL"
 
 print("== 4. Subscription create/renew + payment record ==")
+ref = f"TEST-REF-{random.randint(100000, 999999)}"  # unique per run (refs are unique in the ledger)
 call("POST", f"/api/admin/tenants/{tid}/subscription",
-     {"plan": "PRO", "billingPeriod": "YEARLY", "amount": 250, "currency": "USD", "recordPayment": True, "paymentMethod": "BANK_TRANSFER", "ref": "TEST-REF-001"},
+     {"plan": "PRO", "billingPeriod": "YEARLY", "amount": 250, "currency": "USD", "recordPayment": True, "paymentMethod": "BANK_TRANSFER", "ref": ref},
      200, "create PRO yearly sub + record payment")
 detail = call("GET", f"/api/admin/tenants/{tid}", label="tenant after renew")
 sub = detail["tenant"]["subscription"]
 assert sub["plan"] == "PRO" and sub["status"] == "ACTIVE", "sub should now be PRO ACTIVE"
 assert sub["expiresAt"] > "2027", "yearly renewal should extend well into 2027+"
-assert any(p["ref"] == "TEST-REF-001" for p in detail["tenant"]["payments"]), "payment recorded"
+assert any(p["ref"] == ref for p in detail["tenant"]["payments"]), "payment recorded"
 ledger = call("GET", "/api/admin/payments", label="ledger after record")
-assert any(p.get("ref") == "TEST-REF-001" for p in ledger["payments"]), "payment in ledger"
+assert any(p.get("ref") == ref for p in ledger["payments"]), "payment in ledger"
 
 print("== 5. Manual expiry reminder ==")
 rem = call("POST", f"/api/admin/tenants/{tid}/remind", {}, 200, "send reminder now")

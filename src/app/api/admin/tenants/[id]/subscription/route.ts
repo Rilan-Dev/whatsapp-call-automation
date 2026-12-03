@@ -26,6 +26,15 @@ export const POST = withAdmin(async (admin, req: NextRequest, ctx: { params: Pro
   const months = body.months !== undefined && body.months !== "" ? Number(body.months) : undefined
   const notes = body.notes !== undefined ? String(body.notes) : undefined
 
+  // Payment references are unique: reject a duplicate up front. Without
+  // this check the unique constraint surfaces as a 500 AFTER the
+  // subscription was already renewed (half-completed action).
+  const ref = body.ref !== undefined && body.ref !== "" ? String(body.ref) : null
+  if (ref) {
+    const clash = await db.platformPayment.findUnique({ where: { ref } })
+    if (clash) return badRequest(`A payment with reference "${ref}" already exists - use a unique reference`)
+  }
+
   const sub = await createOrRenewSubscription({
     ownerId: id,
     plan,
@@ -48,7 +57,7 @@ export const POST = withAdmin(async (admin, req: NextRequest, ctx: { params: Pro
         currency,
         method: String(body.paymentMethod ?? "MANUAL"),
         status: "SUCCEEDED",
-        ref: body.ref ? String(body.ref) : null,
+        ref,
         recordedByAdminId: admin.id,
       },
     })
