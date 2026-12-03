@@ -9,6 +9,7 @@ Exercises the complete BRD flow against the dev server (port 3000):
   FR-5  recording upload + call schedule -> call plays voice, hangs up
   FR-6  monthly report compile + CSV download + WhatsApp/email delivery
 """
+import datetime
 import http.cookiejar
 import json
 import os
@@ -177,7 +178,8 @@ if calls:
 print("== FR-6: monthly data ==")
 s, d = req("PATCH", "/api/settings", {"whatsappNumber": "+971501112233"})
 check("owner sets WhatsApp number for monthly delivery", s == 200 and d.get("owner", {}).get("whatsappNumber") == "+971501112233", d)
-s, d = req("POST", "/api/reports/generate", {"month": "2026-11"})
+REPORT_MONTH = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m")
+s, d = req("POST", "/api/reports/generate", {"month": REPORT_MONTH})
 check("monthly report compiled + delivered", s == 200 and d.get("report"), d)
 report = d.get("report", {})
 check("WhatsApp delivery recorded", report.get("whatsappStatus") in ("SENT", "FAILED"), report.get("whatsappStatus"))

@@ -6,11 +6,12 @@ Run: python3 scripts/test_admin_flow.py [base_url]
 import json
 import sys
 import urllib.request
+import os
 import http.cookiejar
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:3000"
-ADMIN_EMAIL = "admin@callflow.app"
-ADMIN_PASSWORD = "CallFlowAdmin#2025"
+ADMIN_EMAIL = os.environ.get("ADMIN_EMAIL", "admin@callflow.app")
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "CallFlowAdmin#2025")
 
 jar = http.cookiejar.CookieJar()
 opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
@@ -41,6 +42,13 @@ def call(method, path, body=None, expect=200, label=""):
     return payload
 
 
+import random
+tenant_email = f"admin-e2e-{random.randint(100000, 999999)}@business.com"
+TENANT_PW = "Password123!"
+print("== 0. Journey tenant setup ==")
+call("POST", "/api/auth/signup", {"email": tenant_email, "password": TENANT_PW, "name": "Journey Tenant", "businessName": "Journey Trading Co", "timezone": "Asia/Dubai"}, 200, "tenant signup")
+call("POST", "/api/auth/login", {"email": tenant_email, "password": TENANT_PW}, 200, "tenant login")
+
 print("== 1. Admin auth ==")
 call("POST", "/api/admin/auth/login", {"email": ADMIN_EMAIL, "password": "wrong"}, 400, "wrong admin password rejected")
 call("POST", "/api/admin/auth/login", {"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD}, 200, "admin login")
@@ -55,13 +63,13 @@ call("GET", "/api/admin/audit", label="audit log")
 assert stats["totals"]["tenants"] == len(tenants["tenants"]), "stats/tenants mismatch"
 assert len(subs["subscriptions"]) >= 1, "expected backfilled subscriptions"
 
-target = next(t for t in tenants["tenants"] if t["email"] == "mohammedrilan.ksa@gmail.com")
+target = next(t for t in tenants["tenants"] if t["email"] == tenant_email)
 tid = target["id"]
 print(f"     target tenant: {target['businessName']} ({tid}), sub={target['subscription']['status']}")
 
 print("== 3. Tenant detail ==")
 detail = call("GET", f"/api/admin/tenants/{tid}", label="tenant detail")
-assert detail["tenant"]["subscription"]["status"] == "ACTIVE", "backfilled sub should be ACTIVE"
+assert detail["tenant"]["subscription"]["status"] == "TRIAL", "fresh tenant should be on TRIAL"
 
 print("== 4. Subscription create/renew + payment record ==")
 call("POST", f"/api/admin/tenants/{tid}/subscription",
@@ -81,15 +89,15 @@ print(f"     whatsapp leg: {rem.get('result', {}).get('whatsapp', {}).get('detai
 
 print("== 6. Suspend / login block / unsuspend ==")
 call("POST", f"/api/admin/tenants/{tid}/suspend", {"suspended": True}, 200, "suspend tenant")
-call("POST", "/api/auth/login", {"email": "mohammedrilan.ksa@gmail.com", "password": "Rilan.2003"}, 403, "tenant login blocked while suspended")
+call("POST", "/api/auth/login", {"email": tenant_email, "password": TENANT_PW}, 403, "tenant login blocked while suspended")
 call("POST", f"/api/admin/tenants/{tid}/suspend", {"suspended": False}, 200, "un-suspend tenant")
-call("POST", "/api/auth/login", {"email": "mohammedrilan.ksa@gmail.com", "password": "Rilan.2003"}, 200, "tenant login restored")
+call("POST", "/api/auth/login", {"email": tenant_email, "password": TENANT_PW}, 200, "tenant login restored")
 
 print("== 7. Password reset by admin ==")
 call("POST", f"/api/admin/tenants/{tid}/password", {"password": "TempPass#9x"}, 200, "admin resets tenant password")
-call("POST", "/api/auth/login", {"email": "mohammedrilan.ksa@gmail.com", "password": "Rilan.2003"}, 400, "old password rejected")
-call("POST", "/api/auth/login", {"email": "mohammedrilan.ksa@gmail.com", "password": "TempPass#9x"}, 200, "new password works")
-call("POST", f"/api/admin/tenants/{tid}/password", {"password": "Rilan.2003"}, 200, "restore original password")
+call("POST", "/api/auth/login", {"email": tenant_email, "password": TENANT_PW}, 400, "old password rejected")
+call("POST", "/api/auth/login", {"email": tenant_email, "password": "TempPass#9x"}, 200, "new password works")
+call("POST", f"/api/admin/tenants/{tid}/password", {"password": TENANT_PW}, 200, "restore original password")
 
 print("== 8. Subscription cancel / reactivate (engine enforcement) ==")
 sub_id = sub["id"]
@@ -98,7 +106,6 @@ call("POST", "/api/cron/tick", {}, 200, "tick with cancelled tenant")
 call("PATCH", f"/api/admin/subscriptions/{sub_id}", {"status": "ACTIVE"}, 200, "reactivate subscription")
 
 print("== 9. Signup -> trial subscription ==")
-import random
 email = f"saas-e2e-{random.randint(100000, 999999)}@business.com"
 call("POST", "/api/auth/signup", {"email": email, "password": "Password123!", "name": "SaaS Test", "businessName": "SaaS Trial Co", "timezone": "Asia/Dubai"}, 200, "new signup")
 new_tenants = call("GET", "/api/admin/tenants", label="tenants after signup")
