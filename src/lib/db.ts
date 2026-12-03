@@ -7,28 +7,36 @@ import { SEED_DB_BASE64 } from './seed-db'
 // ============================================================
 // Database URL resolution.
 //
-// Three supported run modes:
-// 1. Vercel serverless (process.env.VERCEL set): the bundle
-//    filesystem is read-only, so the SQLite database lives in
-//    the writable /tmp directory. On the first request per
-//    instance it is restored from the build-time seed database
-//    embedded in the bundle (see scripts/build-vercel.cjs and
-//    src/lib/seed-db.ts). All App Router routes share one
-//    serverless function, so they share the same /tmp database
-//    for the lifetime of the warm instance.
-// 2. A non-file DATABASE_URL (e.g. hosted Postgres): used
-//    exactly as configured.
+// Run modes, in priority order:
+// 1. Hosted Postgres (e.g. Neon): DATABASE_URL_POOLED is
+//    preferred for serverless functions (pgbouncer-friendly);
+//    pgbouncer params are appended for Prisma when missing.
+//    All serverless instances share this one database.
+// 2. Vercel serverless without a hosted database (demo mode):
+//    the bundle filesystem is read-only, so a SQLite database
+//    restored from the build-time seed (src/lib/seed-db.ts)
+//    lives in the writable /tmp directory. NOTE: serverless
+//    instances do NOT share /tmp - this mode is per-instance
+//    and resets on cold starts, suitable for demos only.
 // 3. Local development / the self-hosted standalone pipeline:
-//    project-relative SQLite file at db/custom.db (previous
-//    behavior, unchanged).
+//    project-relative SQLite file at db/custom.db (unchanged).
 // ============================================================
 
-function resolveDatabaseUrl(): string {
-  const configured = process.env.DATABASE_URL
+function postgresUrlWithPoolingParams(url: string): string {
+  // Prisma over a Neon/Supabase pooled (pgbouncer) endpoint:
+  // prepared statements must be disabled and one connection per
+  // function instance avoids exhausting the pool.
+  if (url.includes('pgbouncer=true')) return url
+  return url + (url.includes('?') ? '&' : '?') + 'pgbouncer=true&connection_limit=1'
+}
 
-  // Hosted database URLs pass through untouched
+function resolveDatabaseUrl(): string {
+  const pooled = process.env.DATABASE_URL_POOLED
+  const configured = pooled || process.env.DATABASE_URL
+
+  // Hosted database URLs pass through (pooled preferred for serverless)
   if (configured && !configured.startsWith('file:')) {
-    return configured
+    return postgresUrlWithPoolingParams(configured)
   }
 
   if (process.env.VERCEL) {

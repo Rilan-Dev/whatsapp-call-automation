@@ -38,7 +38,14 @@ export const POST = withOwner(async (ownerId, req: NextRequest) => {
   const stored = `${id}${ext}`
   const filePath = path.join(dir, stored)
   const buf = Buffer.from(await file.arrayBuffer())
-  await fs.writeFile(filePath, buf)
+  // Best effort local disk copy (local dev preview); serverless builds
+  // rely on the database copy below, the only storage shared by all
+  // serverless instances.
+  try {
+    await fs.writeFile(filePath, buf)
+  } catch {
+    // read-only filesystem (serverless) - the database copy is authoritative
+  }
 
   const recording = await db.recording.create({
     data: {
@@ -47,6 +54,7 @@ export const POST = withOwner(async (ownerId, req: NextRequest) => {
       mimeType: file.type || "audio/mpeg",
       sizeBytes: buf.length,
       filePath: `uploads/recordings/${stored}`,
+      data: buf,
     },
   })
   await audit({ ownerId, action: "recording.uploaded", target: recording.id, meta: { name: recording.name, size: buf.length } })

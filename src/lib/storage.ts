@@ -32,3 +32,38 @@ export async function ensureRecordingsDir(): Promise<string> {
 export function resolveRecordingPath(filePath: string): string {
   return path.join(recordingsDir(), path.basename(filePath))
 }
+
+/**
+ * Materialize a recording for the call provider.
+ *
+ * Serverless builds keep the audio bytes in the database (Recording.data)
+ * because local files are not shared between instances. Call providers
+ * take a file path, so the bytes are written to the writable /tmp
+ * directory once per instance and the path is returned. Falls back to
+ * the legacy disk path when the file exists there (local dev).
+ */
+export async function materializeRecording(
+  rec: { id: string; filePath: string; data?: Uint8Array | Buffer | null } | null | undefined,
+  fileName: string
+): Promise<string | null> {
+  if (!rec) return null
+  if (rec.data && rec.data.byteLength > 0) {
+    const dir = path.join(os.tmpdir(), "wca-uploads", "recordings")
+    await fs.mkdir(dir, { recursive: true })
+    const safe = fileName.replace(/[^a-zA-Z0-9._-]/g, "_") || "recording"
+    const abs = path.join(dir, `${rec.id}-${safe}`)
+    try {
+      await fs.access(abs)
+    } catch {
+      await fs.writeFile(abs, Buffer.from(rec.data))
+    }
+    return abs
+  }
+  const legacy = resolveRecordingPath(rec.filePath)
+  try {
+    await fs.access(legacy)
+    return legacy
+  } catch {
+    return null
+  }
+}

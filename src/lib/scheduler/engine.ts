@@ -2,7 +2,8 @@ import { db } from "@/lib/db"
 import { getWhatsAppProviderFor } from "@/lib/providers/whatsapp"
 import { getCallProvider } from "@/lib/providers/telephony"
 import { getEmailProvider } from "@/lib/providers/email"
-import { resolveRecordingPath } from "@/lib/storage"
+import { materializeRecording } from "@/lib/storage"
+import path from "path"
 import { renderTemplate, DEFAULT_TEMPLATES } from "./templates"
 import { nextDailyOccurrence, previousMonth, zonedDateString, currentMonth } from "./time"
 import { automationBlocked, dueReminderTiers, effectiveStatus, reminderText } from "@/lib/subscription"
@@ -33,10 +34,10 @@ function checkoutUrl(origin: string, formSlug: string, ref: string): string {
   return `${origin}/f/${formSlug}/checkout/${ref}`
 }
 
-/** Absolute path for a recording file, if it exists on this host. */
-function recordingAbsolutePath(rec: Recording | null | undefined): string | null {
+/** Resolve a playable file path for a recording: database bytes are materialized into /tmp, legacy disk files are used when present. */
+async function recordingAbsolutePath(rec: Recording | null | undefined): Promise<string | null> {
   if (!rec) return null
-  return resolveRecordingPath(rec.filePath)
+  return materializeRecording(rec, path.basename(rec.filePath))
 }
 
 /** Queue a single work item (AutomationRun) for a member. */
@@ -347,7 +348,7 @@ async function dispatchQueuedRuns(limit = 100): Promise<{ sent: number; failed: 
         const result = await callProvider.placeCall(
           run.member?.phone ?? "",
           recording?.name ?? "recording",
-          recordingAbsolutePath(recording)
+          await recordingAbsolutePath(recording)
         )
         await db.automationRun.update({
           where: { id: run.id },

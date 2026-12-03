@@ -227,7 +227,8 @@ model Recording {
   name      String
   mimeType  String
   sizeBytes Int
-  filePath  String // stored under uploads/recordings (gitignored; object storage in production)
+  filePath  String // legacy disk path (uploads/recordings); kept for local dev compatibility
+  data      Bytes?  // audio bytes stored in the database - the only storage shared by all serverless instances
   createdAt DateTime @default(now())
 
   schedules Schedule[]
