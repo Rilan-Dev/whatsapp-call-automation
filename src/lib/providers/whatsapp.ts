@@ -73,6 +73,12 @@ class CloudApiWhatsAppProvider implements WhatsAppProvider {
           detail +=
             " - the recipient has not messaged this business number within the last 24 hours; outside that window Meta requires a pre-approved template message."
         }
+        if (data.error?.code === 131037) {
+          // The business number's display name needs Meta's approval
+          // (common for newly registered numbers and Meta test numbers).
+          detail +=
+            " - the business phone number's display name needs Meta's approval: in Meta Business Manager, Business Settings -> Accounts -> WhatsApp Accounts -> your account -> Phone Numbers, check the Display Name status (a pending review usually clears within 24-48h; if rejected, edit and resubmit), and verify a payment method is added under Business Settings -> Billing."
+        }
         return {
           ok: false,
           provider: this.name,

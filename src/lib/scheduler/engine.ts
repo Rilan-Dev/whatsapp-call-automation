@@ -557,7 +557,16 @@ async function autoMonthlyReports(): Promise<number> {
       where: { ownerId_month: { ownerId: owner.id, month: prevMonth } },
     })
     if (existing) continue
-    const hasData = await db.payment.findFirst({ where: { ownerId: owner.id } })
+    // Only auto-generate when the tenant actually had payments in that
+    // month - a brand-new tenant must not receive an empty report for a
+    // month it did not exist in.
+    const [py, pm] = prevMonth.split("-").map(Number)
+    const hasData = await db.payment.findFirst({
+      where: {
+        ownerId: owner.id,
+        createdAt: { gte: new Date(Date.UTC(py, pm - 1, 1)), lt: new Date(Date.UTC(py, pm, 1)) },
+      },
+    })
     if (!hasData) continue
     await generateMonthlyReport(owner.id, prevMonth)
     await deliverMonthlyReport(owner.id, prevMonth)

@@ -25,6 +25,10 @@ function cronSecretOk(req: NextRequest): boolean {
   if (!secret) return true // no secret configured -> open (demo mode)
   const header = req.headers.get("x-cron-secret")
   if (header && header === secret) return true
+  // Vercel cron jobs send "Authorization: Bearer <CRON_SECRET>"
+  // automatically when CRON_SECRET is set on the project.
+  const auth = req.headers.get("authorization")
+  if (auth && auth === `Bearer ${secret}`) return true
   const query = req.nextUrl.searchParams.get("secret")
   if (query && query === secret) return true
   return false

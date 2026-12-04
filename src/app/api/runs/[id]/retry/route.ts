@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server"
 import { db } from "@/lib/db"
 import { withOwner, json, notFound, requestOrigin } from "@/lib/api"
-import { getWhatsAppProvider } from "@/lib/providers/whatsapp"
+import { getWhatsAppProviderFor } from "@/lib/providers/whatsapp"
 import { getCallProvider } from "@/lib/providers/telephony"
 import { materializeRecording } from "@/lib/storage"
 import { audit } from "@/lib/audit"
@@ -29,7 +29,11 @@ export const POST = withOwner(async (ownerId, req: NextRequest, ctx: { params: P
       },
     })
   } else {
-    const result = await getWhatsAppProvider().sendMessage(run.member?.phone ?? "", run.content ?? "")
+    // The tenant's own Meta Cloud API provider (not the simulation
+    // fallback) - a retried WhatsApp run must go out through the real
+    // channel exactly like the original dispatch.
+    const whatsapp = await getWhatsAppProviderFor(run.ownerId)
+    const result = await whatsapp.sendMessage(run.member?.phone ?? "", run.content ?? "")
     await db.automationRun.update({
       where: { id },
       data: { status: result.ok ? "SENT" : "FAILED", detail: `${result.detail} | retried`, sentAt: new Date() },

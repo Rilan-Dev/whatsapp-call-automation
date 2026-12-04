@@ -19,8 +19,8 @@ export const POST = withOwner(async (ownerId, req: NextRequest) => {
   await audit({
     ownerId,
     action: "whatsapp.test_message",
-    target: cfg?.id ?? provider.name,
-    meta: { to, ok: result.ok, provider: result.name, detail: result.detail },
+    target: cfg?.id ?? result.provider,
+    meta: { to, ok: result.ok, provider: result.provider, detail: result.detail },
   })
-  return json({ ok: result.ok, provider: result.name, simulated: result.simulated, detail: result.detail })
+  return json({ ok: result.ok, provider: result.provider, simulated: result.simulated, detail: result.detail })
 })

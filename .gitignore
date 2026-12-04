@@ -36,3 +36,7 @@ coverage/
 
 # generated at build time by scripts/build-vercel.cjs (postgres variant of schema.prisma)
 prisma/schema.postgres.prisma
+
+# process crash dumps
+core
+*.core
