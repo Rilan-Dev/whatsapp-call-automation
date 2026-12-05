@@ -18,6 +18,7 @@ export const GET = withOwner(async (ownerId) => {
     displayNumber: cfg.displayNumber,
     verifiedName: cfg.verifiedName,
     qualityRating: cfg.qualityRating,
+    templateName: cfg.templateName,
     verifiedAt: cfg.verifiedAt,
   })
 })
@@ -28,11 +29,14 @@ export const PUT = withOwner(async (ownerId, req: NextRequest) => {
   const phoneNumberId = String(body.phoneNumberId ?? "").trim()
   const wabaId = String(body.wabaId ?? "").trim()
   const accessToken = String(body.accessToken ?? "").trim()
+  const templateName = String(body.templateName ?? "").trim()
 
   if (!/^\d{5,}$/.test(phoneNumberId)) return badRequest("Phone number ID must be the numeric Meta phone number ID")
   if (!/^\d{5,}$/.test(wabaId))
     return badRequest("WABA ID must be the numeric WhatsApp Business Account ID shown in API Setup (not an email or name)")
   if (accessToken.length < 20) return badRequest("Access token looks too short - paste the full Meta access token")
+  if (templateName && !/^[a-z0-9_]{1,60}$/i.test(templateName))
+    return badRequest("Template name may only contain letters, numbers and underscores (e.g. payment_reminder)")
 
   const verify = await verifyCloudApiCredentials({ phoneNumberId, accessToken })
 
@@ -50,6 +54,7 @@ export const PUT = withOwner(async (ownerId, req: NextRequest) => {
     displayNumber: verify.displayNumber ?? null,
     verifiedName: verify.verifiedName ?? null,
     qualityRating: verify.qualityRating ?? null,
+    templateName: templateName || null,
     verifiedAt: new Date(),
   }
 
@@ -70,7 +75,31 @@ export const PUT = withOwner(async (ownerId, req: NextRequest) => {
     displayNumber: verify.displayNumber ?? null,
     verifiedName: verify.verifiedName ?? null,
     qualityRating: verify.qualityRating ?? null,
+    templateName: templateName || null,
   })
+})
+
+/** Update only the fallback template name (no token re-entry needed). */
+export const PATCH = withOwner(async (ownerId, req: NextRequest) => {
+  const cfg = await db.whatsAppConfig.findUnique({ where: { ownerId } })
+  if (!cfg) return badRequest("No WhatsApp configuration saved yet")
+  const body = await req.json().catch(() => ({}))
+  const templateName = String(body.templateName ?? "").trim()
+  if (templateName && !/^[a-z0-9_]{1,60}$/i.test(templateName))
+    return badRequest("Template name may only contain letters, numbers and underscores (e.g. payment_reminder)")
+
+  await db.whatsAppConfig.update({
+    where: { ownerId },
+    data: { templateName: templateName || null },
+  })
+  await audit({
+    ownerId,
+    actor: `owner:${ownerId}`,
+    action: "whatsapp.template_updated",
+    target: ownerId,
+    meta: { templateName: templateName || null },
+  })
+  return json({ ok: true, templateName: templateName || null })
 })
 
 /** Disconnect - the tenant falls back to the simulated WhatsApp gateway. */

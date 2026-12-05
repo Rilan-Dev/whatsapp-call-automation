@@ -1,8 +1,8 @@
 "use client"
 
-import { useEffect, useState } from "react"
-import { useParams } from "next/navigation"
-import { CheckCircle2, Loader2, CreditCard, Clock, PartyPopper } from "lucide-react"
+import { Suspense, useEffect, useState } from "react"
+import { useParams, useSearchParams } from "next/navigation"
+import { CheckCircle2, Loader2, CreditCard, Clock, PartyPopper, ShieldCheck } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 
@@ -15,15 +15,58 @@ interface CheckoutData {
     cardTitle: string | null
     memberName: string
     businessName: string
+    provider: string
   }
 }
 
 export default function CheckoutPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="app-canvas flex min-h-screen items-center justify-center">
+          <Loader2 className="h-6 w-6 animate-spin text-primary" aria-hidden />
+        </div>
+      }
+    >
+      <CheckoutContent />
+    </Suspense>
+  )
+}
+
+function CheckoutContent() {
   const params = useParams<{ slug: string; paymentId: string }>()
+  const searchParams = useSearchParams()
+  const sessionId = searchParams.get("session_id")
   const [data, setData] = useState<CheckoutData["payment"] | null>(null)
   const [notFound, setNotFound] = useState(false)
-  const [busy, setBusy] = useState<"pay" | "abandon" | null>(null)
+  const [busy, setBusy] = useState<"pay" | "abandon" | "confirm" | null>(null)
   const [done, setDone] = useState<"PAID" | "ABANDONED" | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  // Stripe redirect-back: verify the session server-side and
+  // confirm the payment if Stripe really got paid.
+  async function confirmStripeSession(id: string, currentStatus: string) {
+    setBusy("confirm")
+    try {
+      const res = await fetch(`/api/public/checkout/${params.paymentId}/confirm`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessionId: id }),
+      })
+      const d = await res.json()
+      if (res.ok && d.ok) {
+        setDone("PAID")
+      } else if (currentStatus === "SUCCEEDED") {
+        setDone("PAID")
+      } else {
+        setError(d.error ?? "We could not confirm this payment with Stripe yet. If you were charged, refresh this page in a moment.")
+      }
+    } catch {
+      setError("We could not confirm this payment with Stripe yet. If you were charged, refresh this page in a moment.")
+    } finally {
+      setBusy(null)
+    }
+  }
 
   useEffect(() => {
     fetch(`/api/public/checkout/${params.paymentId}`)
@@ -37,14 +80,29 @@ export default function CheckoutPage() {
       .then((p) => {
         setData(p)
         if (p?.status === "SUCCEEDED") setDone("PAID")
+        else if (p && sessionId) confirmStripeSession(sessionId, p.status)
       })
-  }, [params.paymentId])
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.paymentId, sessionId])
 
   async function pay() {
     setBusy("pay")
+    setError(null)
     try {
       const res = await fetch(`/api/public/checkout/${params.paymentId}/pay`, { method: "POST" })
+      const d = await res.json()
+      if (!res.ok) {
+        setError(d.error ?? "Payment could not be started. Please try again.")
+        return
+      }
+      // Real provider: Stripe hosts the card page and redirects back
+      if (d.redirectUrl) {
+        window.location.href = d.redirectUrl
+        return
+      }
       if (res.ok) setDone("PAID")
+    } catch {
+      setError("Payment could not be started. Please try again.")
     } finally {
       setBusy(null)
     }
@@ -77,6 +135,20 @@ export default function CheckoutPage() {
     return (
       <div className="app-canvas flex min-h-screen items-center justify-center">
         <Loader2 className="h-6 w-6 animate-spin text-primary" aria-hidden />
+      </div>
+    )
+  }
+
+  if (busy === "confirm") {
+    return (
+      <div className="app-canvas flex min-h-screen items-center justify-center px-4">
+        <Card className="w-full max-w-md text-center">
+          <CardContent className="pt-10 pb-8 px-6">
+            <Loader2 className="mx-auto h-6 w-6 animate-spin text-primary" aria-hidden />
+            <h1 className="text-xl font-bold mt-4">Confirming your payment...</h1>
+            <p className="text-muted-foreground mt-2 text-sm">Checking the result with Stripe, one moment.</p>
+          </CardContent>
+        </Card>
       </div>
     )
   }
@@ -139,12 +211,17 @@ export default function CheckoutPage() {
             <p className="text-xs text-muted-foreground mt-1">Reference {data.ref}</p>
           </div>
 
-          {/* Simulated checkout - production uses the owner's payment provider */}
+          {error && (
+            <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              {error}
+            </p>
+          )}
+
           <div className="space-y-3">
             <Button size="lg" className="w-full" onClick={pay} disabled={busy !== null}>
               {busy === "pay" ? (
                 <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> Processing...
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> Redirecting to secure payment...
                 </>
               ) : (
                 <>
@@ -163,10 +240,18 @@ export default function CheckoutPage() {
             </Button>
           </div>
 
-          <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground text-center">
-            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
-            Simulated checkout for V1 - runs on the platform&apos;s simulation payment provider.
-          </p>
+          {data.provider === "stripe" ? (
+            <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground text-center">
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
+              Secure card payment powered by Stripe. Card details are entered on Stripe&apos;s page and never touch this
+              platform.
+            </p>
+          ) : (
+            <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground text-center">
+              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
+              Simulated checkout - the business owner has not connected a real payment provider yet.
+            </p>
+          )}
         </CardContent>
       </Card>
     </div>

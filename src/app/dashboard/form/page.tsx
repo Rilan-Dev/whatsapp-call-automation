@@ -44,12 +44,15 @@ export default function PaymentFormPage() {
       })
       const data = await res.json()
       if (!res.ok) {
-        toast({ title: "Could not save API key", description: data.error })
+        toast({ title: "Could not save API key", description: data.error, variant: "destructive" })
         return
       }
       setForm(data.form)
       setApiKey("")
-      toast({ title: "Payment form is live", description: "Your shareable link has been created automatically." })
+      toast({
+        title: data.stripe ? "Payment form is live on Stripe" : "Payment form is live",
+        description: data.detail ?? "Your shareable link has been created automatically.",
+      })
     } finally {
       setLoading(false)
     }
@@ -81,8 +84,18 @@ export default function PaymentFormPage() {
                 <ShieldCheck className="h-4 w-4" aria-hidden />
                 <AlertTitle>Form active</AlertTitle>
                 <AlertDescription>
-                  Provider: {form.provider} - key ending in •••• {form.apiKeyHint}. Saving a new key
-                  replaces it and keeps the same link.
+                  {form.provider === "stripe" ? (
+                    <>
+                      <span className="font-semibold text-emerald-700">Stripe (real card payments)</span> - key ending
+                      in •••• {form.apiKeyHint}. Members pay on Stripe&apos;s secure hosted page. Saving a new key replaces
+                      it and keeps the same link.
+                    </>
+                  ) : (
+                    <>
+                      Provider: <span className="font-semibold">simulation</span> - key ending in •••• {form.apiKeyHint}.
+                      Checkout is simulated (no real money). Save a Stripe key below to switch to real payments.
+                    </>
+                  )}
                 </AlertDescription>
               </Alert>
             )}
@@ -94,12 +107,16 @@ export default function PaymentFormPage() {
                   required
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
-                  placeholder="Paste your payment provider API key"
+                  placeholder="sk_live_... or sk_test_... (Stripe secret key)"
                   autoComplete="off"
                 />
                 <p className="text-xs text-muted-foreground">
-                  Minimum 16 characters, no spaces. (V1 runs on the simulation provider - production
-                  providers plug in behind the same interface.)
+                  For <span className="font-medium text-foreground">real payments</span>: paste your{" "}
+                  <span className="font-medium text-foreground">Stripe secret key</span> -{" "}
+                  <code className="rounded bg-muted px-1">sk_live_...</code> for real money or{" "}
+                  <code className="rounded bg-muted px-1">sk_test_...</code> for safe production testing
+                  (Stripe Dashboard → Developers → API keys). Any other 16+ character key runs the form on the
+                  simulation provider (no real charges).
                 </p>
               </div>
               <Button type="submit" disabled={loading || apiKey.trim().length === 0}>

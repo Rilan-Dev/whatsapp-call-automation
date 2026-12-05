@@ -13,7 +13,7 @@ export const POST = withOwner(async (ownerId, req: NextRequest) => {
   const provider = await getWhatsAppProviderFor(ownerId)
   const result = await provider.sendMessage(
     to,
-    "✅ Test message from your WhatsApp automation platform. If you can read this, your WhatsApp channel is connected and working."
+    "Test message from your WhatsApp automation platform. If you can read this, your WhatsApp channel is connected and working."
   )
   const cfg = await db.whatsAppConfig.findUnique({ where: { ownerId } })
   await audit({
@@ -24,3 +24,5 @@ export const POST = withOwner(async (ownerId, req: NextRequest) => {
   })
   return json({ ok: result.ok, provider: result.provider, simulated: result.simulated, detail: result.detail })
 })
+
+export const dynamic = "force-dynamic"

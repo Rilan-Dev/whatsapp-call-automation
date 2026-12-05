@@ -128,6 +128,7 @@ model WhatsAppConfig {
   displayNumber     String? // verified display phone number from Meta
   verifiedName      String? // verified business name from Meta
   qualityRating     String?
+  templateName      String? // approved Meta template (single body variable) for messages outside the 24h window
   verifiedAt        DateTime?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt

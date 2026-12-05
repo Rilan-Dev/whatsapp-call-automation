@@ -30,6 +30,7 @@ interface WhatsAppStatus {
   displayNumber?: string | null
   verifiedName?: string | null
   qualityRating?: string | null
+  templateName?: string | null
   verifiedAt?: string | null
 }
 
@@ -206,6 +207,8 @@ function WhatsAppApiCard() {
   const [testTo, setTestTo] = useState("")
   const [testing, setTesting] = useState(false)
   const [showToken, setShowToken] = useState(false)
+  const [template, setTemplate] = useState("")
+  const [savingTemplate, setSavingTemplate] = useState(false)
 
   useEffect(() => {
     fetch("/api/settings/whatsapp")
@@ -214,6 +217,7 @@ function WhatsAppApiCard() {
         setStatus(d)
         if (d.configured) {
           setWaForm((f) => ({ ...f, phoneNumberId: d.phoneNumberId ?? "", wabaId: d.wabaId ?? "" }))
+          setTemplate(d.templateName ?? "")
           setTestTo("")
         }
       })
@@ -295,7 +299,34 @@ function WhatsAppApiCard() {
     const d = await fetch("/api/settings/whatsapp").then((r) => r.json())
     setStatus(d)
     setWaForm({ phoneNumberId: "", wabaId: "", accessToken: "" })
+    setTemplate("")
     toast({ title: "Disconnected", description: "Back to simulation mode." })
+  }
+
+  async function saveTemplate() {
+    setSavingTemplate(true)
+    try {
+      const res = await fetch("/api/settings/whatsapp", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ templateName: template }),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        toast({ title: "Could not save template", description: data.error, variant: "destructive" })
+        return
+      }
+      toast({
+        title: data.templateName ? "Template fallback enabled" : "Template fallback cleared",
+        description: data.templateName
+          ? `Messages outside the 24-hour window will be sent through your "${data.templateName}" template.`
+          : "Messages outside the 24-hour window will fail with Meta's 131047 error again.",
+      })
+      const r2 = await fetch("/api/settings/whatsapp").then((r) => r.json())
+      setStatus(r2)
+    } finally {
+      setSavingTemplate(false)
+    }
   }
 
   const connected = status?.configured
@@ -426,9 +457,36 @@ function WhatsAppApiCard() {
           <AlertDescription className="text-xs leading-relaxed">
             With Meta connected, messages are sent through the Cloud API to phone numbers that have
             messaged your business number within the last 24 hours (the free-form messaging window);
-            outside it Meta requires pre-approved templates. Test below before relying on it.
+            outside it Meta only allows pre-approved template messages - configure one below to
+            enable the automatic template fallback. Test below before relying on it.
           </AlertDescription>
         </Alert>
+
+        {connected && (
+          <div className="space-y-2 rounded-xl border bg-muted/20 p-4">
+            <Label htmlFor="wa-template">Template for messages outside the 24-hour window</Label>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Input
+                id="wa-template"
+                placeholder="e.g. payment_reminder (leave empty to disable)"
+                value={template}
+                onChange={(e) => setTemplate(e.target.value)}
+              />
+              <Button variant="outline" onClick={saveTemplate} disabled={savingTemplate} className="shrink-0">
+                {savingTemplate ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden /> : null}
+                Save template
+              </Button>
+            </div>
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              Meta only allows pre-approved template messages to members who have not messaged your
+              business number in the last 24 hours. Create one template in Meta Business Manager →
+              WhatsApp Manager → Message Templates (category <b>Utility</b>, language{" "}
+              <b>English (en_US)</b>) whose body contains exactly one variable{" "}
+              <code className="rounded bg-muted px-1">{"{{1}}"}</code> - the full message text is passed
+              as that variable. Once approved, paste its name here.
+            </p>
+          </div>
+        )}
 
         <div className="flex flex-col gap-2 rounded-xl border p-4 sm:flex-row sm:items-end">
           <div className="flex-1 space-y-2">

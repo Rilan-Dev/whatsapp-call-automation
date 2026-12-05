@@ -8,14 +8,16 @@ import { audit } from "@/lib/audit"
 /**
  * FR-1: the owner pastes his payment provider API key; the
  * platform verifies it, auto-creates the payment form and
- * returns the shareable link.
+ * returns the shareable link. Stripe secret keys (sk_test_ /
+ * sk_live_) enable real Stripe Checkout; any other 16+ char
+ * key runs on the simulation provider.
  */
 export const POST = withOwner(async (ownerId, req: NextRequest) => {
   const body = await req.json()
   const apiKey = String(body.apiKey ?? "").trim()
   if (!apiKey) return badRequest("API key is required")
 
-  const provider = getPaymentProvider()
+  const provider = getPaymentProvider(apiKey)
   const verification = await provider.verifyApiKey(apiKey)
   if (!verification.ok) return badRequest(verification.detail)
 
@@ -42,6 +44,7 @@ export const POST = withOwner(async (ownerId, req: NextRequest) => {
     ok: true,
     form: { id: form.id, slug: form.slug, provider: form.provider, apiKeyHint: form.apiKeyHint, published: form.published },
     detail: verification.detail,
+    stripe: provider.name === "stripe",
   })
 })
 

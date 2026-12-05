@@ -10,7 +10,7 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ paymentId:
     include: {
       card: { select: { title: true, description: true } },
       member: { select: { name: true } },
-      owner: { select: { businessName: true } },
+      owner: { select: { businessName: true, form: { select: { provider: true } } } },
     },
   })
   if (!payment) return notFound("Payment not found")
@@ -24,6 +24,7 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ paymentId:
       cardTitle: payment.card?.title ?? null,
       memberName: payment.member.name,
       businessName: payment.owner.businessName,
+      provider: payment.owner.form?.provider ?? "payment-simulation",
     },
   })
 }
